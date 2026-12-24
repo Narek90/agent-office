@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -25,7 +25,8 @@ export class TestOffice {
   }
 
   static async open(format: 'anthropic' | 'openai' = 'anthropic', options: Partial<OpenCodeOptions> = {}): Promise<TestOffice> {
-    const root = mkdtempSync(join(tmpdir(), 'движок тест '));
+    // The full path, as the engine tells it to a model: on some computers tmpdir() is a short name.
+    const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'движок тест ')));
     const project = join(root, 'Мой проект');
     const data = join(root, 'данные движка');
     mkdirSync(project);

@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { Engine, EngineEvent, EngineMessage } from './engine';
 import { endLeftoverEngine, forgetEngine, freePort, killTree, startEngineProcess, waitForExit } from './engine-process';
-import { assertSafeFolder } from './folder-guard';
+import { assertSafeFolder, realFolder } from './folder-guard';
 import { OpenCodeClient } from './opencode-client';
 import { engineConfig, engineEnvironment, enginePlugin, type EngineConnection } from './opencode-config';
 import { EventTranslator, readPermission } from './opencode-events';
@@ -89,7 +89,8 @@ export class OpenCodeEngine implements Engine {
     this.emit({ type: 'engine', state: 'stopped' });
   }
 
-  async createSession(folder: string, title: string): Promise<string> {
+  async createSession(path: string, title: string): Promise<string> {
+    const folder = realFolder(path);
     const session = await this.clientFor(folder).request('POST', inFolder('/session', folder), { title }) as { id?: unknown } | null;
     if (typeof session?.id !== 'string') throw new Error('The engine did not create a session');
     this.folders.set(session.id, folder);

@@ -51,7 +51,7 @@ describe('starting, crashing and stopping', () => {
     office = await TestOffice.open();
     const { engine, model, project } = office;
     const node = process.execPath.replaceAll('\\', '/');
-    model.play({ tool: 'bash', input: { command: `"${node}" -e "require('fs').writeFileSync('pid.txt', String(process.pid)); setTimeout(() => {}, 60000)"`, description: 'long' } });
+    model.play({ tool: 'bash', input: { command: `& '${node}' -e "require('fs').writeFileSync('pid.txt', String(process.pid)); setTimeout(() => {}, 60000)"`, description: 'long' } });
     await engine.start();
     await engine.send(await engine.createSession(project, 'Долго'), office.message('Жди'));
     await engine.answerPermission((await office.waitFor('permission')).id, 'once');

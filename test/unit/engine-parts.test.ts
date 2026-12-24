@@ -1,10 +1,10 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { Readable } from 'node:stream';
 import { describe, expect, it, onTestFinished } from 'vitest';
-import { findEngineSettings } from '../../src/engines/folder-guard';
+import { findEngineSettings, realFolder } from '../../src/engines/folder-guard';
 import { cleanEnvironment, engineConfig, engineEnvironment } from '../../src/engines/opencode-config';
 import { EventTranslator } from '../../src/engines/opencode-events';
 import { RestartPolicy } from '../../src/engines/restart-policy';
@@ -88,7 +88,7 @@ describe('engine settings', () => {
   it('does not hand over secrets or foreign settings from the environment', () => {
     expect(cleanEnvironment({
       Path: 'C:\\Windows', TEMP: 'x', GITHUB_TOKEN: '1', AWS_SECRET_ACCESS_KEY: '1', DB_PASSWORD: '1', ANTHROPIC_BASE_URL: '1',
-      OPENCODE_CONFIG: '1', opencode_permission: '1', NODE_OPTIONS: '1', RIPGREP_CONFIG_PATH: '1', ELECTRON_RUN_AS_NODE: '1', EMPTY: undefined,
+      OPENCODE_CONFIG: '1', opencode_permission: '1', NODE_OPTIONS: '1', RIPGREP_CONFIG_PATH: '1', SHELL: '/bin/bash', ELECTRON_RUN_AS_NODE: '1', EMPTY: undefined,
     })).toEqual({ Path: 'C:\\Windows', TEMP: 'x' });
   });
 
@@ -111,7 +111,7 @@ describe('folder guard', () => {
   };
 
   it.each(['opencode.json', 'opencode.jsonc', '.opencode/opencode.json', '.opencode/plugin/a.js', '.opencode/plugins/a.ts'])('finds %s in the folder and above it', (name) => {
-    const root = folder();
+    const root = realFolder(folder());
     const project = join(root, 'а', 'б');
     mkdirSync(project, { recursive: true });
     expect(findEngineSettings(project)).toBeNull();
@@ -119,6 +119,19 @@ describe('folder guard', () => {
     writeFileSync(join(root, name), '{}');
     expect(findEngineSettings(project)?.startsWith(root)).toBe(true);
     expect(findEngineSettings(root)?.startsWith(root)).toBe(true);
+  });
+
+  it('looks through links', () => {
+    const root = folder();
+    const project = join(root, 'настоящая', 'папка');
+    const link = join(root, 'ссылка');
+    mkdirSync(project, { recursive: true });
+    symlinkSync(project, link, 'junction');
+    expect(realFolder(link)).toBe(realpathSync.native(project));
+    expect(findEngineSettings(link)).toBeNull();
+    writeFileSync(join(root, 'настоящая', 'opencode.json'), '{}');
+    expect(findEngineSettings(link)).toBe(join(realpathSync.native(root), 'настоящая', 'opencode.json'));
+    expect(() => realFolder(join(root, 'нет такой'))).toThrow();
   });
 
   it('accepts an ordinary project', () => {

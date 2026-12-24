@@ -62,7 +62,8 @@ export function engineConfig(connections: readonly EngineConnection[], proxyPass
 }
 
 const secretName = /KEY|TOKEN|SECRET|PASSW|CREDENTIAL|AUTH|PRIVATE|CONNECTION_STRING|DATABASE_URL/i;
-const foreignName = /^(OPENCODE|ELECTRON|AGENT_OFFICE|XDG|RIPGREP|ANTHROPIC|OPENAI|NODE_OPTIONS|OTEL|BUN)/i;
+// SHELL would switch the engine from PowerShell to another shell on some computers only.
+const foreignName = /^(SHELL$|OPENCODE|ELECTRON|AGENT_OFFICE|XDG|RIPGREP|ANTHROPIC|OPENAI|NODE_OPTIONS|OTEL|BUN)/i;
 
 /** The user's variables without anything that looks like a secret or could reconfigure the engine. */
 export function cleanEnvironment(source: Record<string, string | undefined>): Record<string, string> {
