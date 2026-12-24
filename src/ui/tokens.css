@@ -1,0 +1,48 @@
+/* Design tokens of the "Общий стол" style. Screens take colours and shapes from here only. */
+:root {
+  color-scheme: light dark;
+  --page: #edf5f0;
+  --side: #0b4634;
+  --card: #ffffff;
+  --selected: #e4f3eb;
+  --field-border: #6b8576;
+  --text: #0e2219;
+  --text-muted: #48604f;
+  --main: #0b7350;
+  --main-text: #ffffff;
+  --focus: #0b7350;
+  --danger: #b3261e;
+  --danger-soft: #fbe8e5;
+
+  /* The same in both themes. */
+  --brand: #0b4634;
+  --mint: #8fe3bf;
+  --mint-text: #bfe9d6;
+  --lemon: #ffe14a;
+  --on-side: #ffffff;
+
+  --font-text: 'Geologica Variable', 'Segoe UI', sans-serif;
+  --font-title: 'Unbounded Variable', 'Segoe UI', sans-serif;
+
+  --radius-control: 14px;
+  --radius-note: 20px;
+  --radius-card: 28px;
+  --ease-out: cubic-bezier(0.2, 0.75, 0.25, 1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #0d1a14;
+    --side: #07110c;
+    --card: #182a21;
+    --selected: #20382c;
+    --field-border: #74917f;
+    --text: #eaf5ee;
+    --text-muted: #a6bfb1;
+    --main: #8fe3bf;
+    --main-text: #062a1c;
+    --focus: #8fe3bf;
+    --danger: #ffa79b;
+    --danger-soft: #3c221d;
+  }
+}
