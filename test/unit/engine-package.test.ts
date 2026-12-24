@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import { engine, extractFile, matchesIntegrity } from '../../scripts/engine-package.mjs';
+import { engine, extractFile, matchesIntegrity, search } from '../../scripts/engine-package.mjs';
 
 function entry(path: string, content: string, size = Buffer.byteLength(content)): Buffer {
   const header = Buffer.alloc(512);
@@ -13,10 +13,10 @@ function entry(path: string, content: string, size = Buffer.byteLength(content))
 const pack = (...entries: Buffer[]): Buffer => gzipSync(Buffer.concat([...entries, Buffer.alloc(1024)]));
 
 describe('engine package', () => {
-  it('names one fixed version everywhere', () => {
-    expect(engine.version).toMatch(/^\d+\.\d+\.\d+$/);
-    expect(engine.url).toContain(`-${engine.version}.tgz`);
-    expect(engine.url.startsWith('https://registry.npmjs.org/')).toBe(true);
+  it.each([engine, search])('names one fixed version everywhere: $url', (source) => {
+    expect(source.version).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(source.url).toContain(`-${source.version}.tgz`);
+    expect(source.url.startsWith('https://registry.npmjs.org/')).toBe(true);
   });
 
   it('accepts only an unchanged download', () => {

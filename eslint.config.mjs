@@ -3,7 +3,7 @@ import reactHooks from 'eslint-plugin-react-hooks';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['out/', 'dist/', 'engine/', 'test-results/', 'playwright-report/'] },
+  { ignores: ['.github/', 'out/', 'dist/', 'engine/', 'test-results/', 'playwright-report/'] },
   js.configs.recommended,
   {
     files: ['**/*.{ts,mts,tsx}'],

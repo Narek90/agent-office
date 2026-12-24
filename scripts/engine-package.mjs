@@ -8,6 +8,13 @@ export const engine = {
   integrity: 'sha512-oUE9xI2iSucbdg4agPyQZeEpR3Ma06I2cchvWi6tUujSFAiLj4WjkYfMSxNRjIwOkVhDQ3Sh840bweMzRTExNg==',
 };
 
+/** File search for the engine. Without it the engine would download a program from GitHub by itself. */
+export const search = {
+  version: '1.18.0',
+  url: 'https://registry.npmjs.org/@vscode/ripgrep-win32-x64/-/ripgrep-win32-x64-1.18.0.tgz',
+  integrity: 'sha512-KNPvtElldqILHdnAetujPaowkNbpqJy3ssIGGN6F6Kve9Qi+nNLI2DN01O83JjCEVQbCzl8Ov3QZ9Eov3BR8Dg==',
+};
+
 /** @param {Uint8Array} data @param {string} integrity */
 export function matchesIntegrity(data, integrity) {
   const [algorithm, expected] = integrity.split(/-(.*)/s);

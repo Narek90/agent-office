@@ -21,8 +21,9 @@
     "typecheck": "npm run typecheck:node && npm run typecheck:ui",
     "lint": "eslint . --max-warnings 0",
     "test": "vitest run",
+    "test:engine": "vitest run -c vitest.engine.config.mts",
     "test:ui": "playwright test",
-    "check": "npm run typecheck && npm run lint && npm test && npm run build && npm run test:ui"
+    "check": "npm run typecheck && npm run lint && npm test && npm run test:engine && npm run build && npm run test:ui"
   },
   "dependencies": {},
   "devDependencies": {
