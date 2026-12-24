@@ -7,7 +7,7 @@ import type { Engine, EngineEvent, EngineMessage } from './engine';
 import { endLeftoverEngine, forgetEngine, freePort, killTree, startEngineProcess, waitForExit } from './engine-process';
 import { assertSafeFolder, realFolder } from './folder-guard';
 import { OpenCodeClient } from './opencode-client';
-import { engineConfig, engineEnvironment, enginePlugin, type EngineConnection } from './opencode-config';
+import { engineConfig, engineEnvironment, engineModels, enginePlugin, type EngineConnection } from './opencode-config';
 import { EventTranslator, readPermission } from './opencode-events';
 import { RestartPolicy } from './restart-policy';
 
@@ -132,11 +132,13 @@ export class OpenCodeEngine implements Engine {
     const port = await freePort();
     if (!this.isWanted()) throw new Error('The engine was stopped');
     const plugin = prepareFolder(dataFolder);
+    const modelsFile = join(dataFolder, 'models.json');
+    writeFileSync(modelsFile, JSON.stringify(engineModels(connections)));
     const toolsFolder = join(dirname(program), 'tools');
     if (existsSync(program) && !existsSync(join(toolsFolder, 'rg.exe'))) throw new Error('The search helper of the engine is missing: tools\\rg.exe');
     const child = startEngineProcess({
       program, port, folder: dataFolder,
-      environment: engineEnvironment(process.env, { dataFolder, toolsFolder, username, password, config: engineConfig(connections, proxyPassword, pathToFileURL(plugin).href) }),
+      environment: engineEnvironment(process.env, { dataFolder, toolsFolder, modelsFile, username, password, config: engineConfig(connections, proxyPassword, pathToFileURL(plugin).href) }),
     });
     this.child = child;
     let ended: string | null = null;

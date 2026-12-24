@@ -2,7 +2,8 @@ import http, { type IncomingHttpHeaders, type ServerResponse } from 'node:http';
 
 export type FakeStep =
   | { text: string; delay?: number }
-  | { tool: string; input: Record<string, unknown> }
+  /** With thinking, as current Claude models answer (Anthropic format only). */
+  | { tool: string; input: Record<string, unknown>; thinking?: string }
   | { status: number; message: string }
   /** Starts an answer and never finishes it. */
   | { hang: true };
@@ -76,6 +77,7 @@ export class FakeModel {
       },
     });
     if ('hang' in step) return;
+    let index = 0;
     if ('text' in step) {
       send({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } });
       for (const piece of pieces(step.text)) {
@@ -83,12 +85,19 @@ export class FakeModel {
         if (step.delay) await wait(step.delay);
       }
     } else {
-      send({ type: 'content_block_start', index: 0, content_block: { type: 'tool_use', id: toolId(), name: step.tool, input: {} } });
+      if (step.thinking) {
+        send({ type: 'content_block_start', index: 0, content_block: { type: 'thinking', thinking: '', signature: '' } });
+        send({ type: 'content_block_delta', index: 0, delta: { type: 'thinking_delta', thinking: step.thinking } });
+        send({ type: 'content_block_delta', index: 0, delta: { type: 'signature_delta', signature: 'signed' } });
+        send({ type: 'content_block_stop', index: 0 });
+        index = 1;
+      }
+      send({ type: 'content_block_start', index, content_block: { type: 'tool_use', id: toolId(), name: step.tool, input: {} } });
       for (const piece of pieces(JSON.stringify(step.input))) {
-        send({ type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json: piece } });
+        send({ type: 'content_block_delta', index, delta: { type: 'input_json_delta', partial_json: piece } });
       }
     }
-    send({ type: 'content_block_stop', index: 0 });
+    send({ type: 'content_block_stop', index });
     send({ type: 'message_delta', delta: { stop_reason: 'tool' in step ? 'tool_use' : 'end_turn', stop_sequence: null }, usage: { output_tokens: output } });
     send({ type: 'message_stop' });
     response.end();

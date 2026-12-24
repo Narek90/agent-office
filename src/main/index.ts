@@ -1,9 +1,13 @@
 import { join } from 'node:path';
-import { app, Menu } from 'electron';
+import { app, Menu, shell } from 'electron';
+import { Connections } from '../core/connections/connections';
+import { testServices } from '../core/connections/test-services';
 import { chooseDataFolder } from '../core/data-folder';
 import { readSettings, writeSettings } from '../core/settings';
+import { pages } from '../shared/connections';
 import { languageForLocale } from '../shared/texts';
 import { registerIpc } from './ipc';
+import { keyVault } from './key-vault';
 import { hardenSessions, hardenWebContents } from './security';
 import { createTray, type OfficeTray } from './tray';
 import { registerUiScheme, serveUi } from './ui-protocol';
@@ -38,6 +42,11 @@ function start(): void {
   const file = join(app.getPath('userData'), 'settings.json');
   let settings = readSettings(file, { language: languageForLocale(app.getLocale()) });
 
+  const connections = new Connections({
+    file: join(app.getPath('userData'), 'connections.json'), vault: keyVault,
+    addresses: testServices(app.isPackaged, process.env['AGENT_OFFICE_TEST_SERVICES']),
+  });
+
   const resources = join(app.getAppPath(), 'resources');
   const officeWindow = createWindow(join(resources, 'icon.ico'));
   window = officeWindow;
@@ -54,6 +63,12 @@ function start(): void {
       officeTray.setLanguage(language);
       writeSettings(file, settings);
     },
+    listConnections: () => connections.list(),
+    addConnection: (request) => connections.add(request),
+    replaceKey: (id, key) => connections.replaceKey(id, key),
+    checkConnection: (id) => connections.check(id),
+    removeConnection: (id) => connections.remove(id),
+    openPage: (page) => shell.openExternal(pages[page]),
   });
 
   officeWindow.load();

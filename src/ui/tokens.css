@@ -10,6 +10,8 @@
   --text-muted: #48604f;
   --main: #0b7350;
   --main-text: #ffffff;
+  --soft: #cde8da;
+  --soft-text: #0b4634;
   --focus: #0b7350;
   --danger: #b3261e;
   --danger-soft: #fbe8e5;
@@ -41,6 +43,8 @@
     --text-muted: #a6bfb1;
     --main: #8fe3bf;
     --main-text: #062a1c;
+    --soft: #27493a;
+    --soft-text: #d8f3e6;
     --focus: #8fe3bf;
     --danger: #ffa79b;
     --danger-soft: #3c221d;

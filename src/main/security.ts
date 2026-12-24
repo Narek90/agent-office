@@ -12,7 +12,7 @@ export function hardenWebContents(): void {
     contents.on('will-navigate', (event) => { event.preventDefault(); });
     contents.on('will-redirect', (event) => { event.preventDefault(); });
     contents.on('will-attach-webview', (event) => { event.preventDefault(); });
-    // External links will get an explicit list of allowed addresses when the first one appears.
+    // The browser opens only the known pages of shared/connections.ts, through its own method.
     contents.setWindowOpenHandler(() => ({ action: 'deny' }));
   });
 }

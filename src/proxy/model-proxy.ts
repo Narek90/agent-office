@@ -14,7 +14,7 @@ export interface ModelConnection {
 export interface ModelProxyOptions {
   connections: readonly ModelConnection[];
   /** Returns the real key at the moment of a request, or null if there is none, as with Ollama. */
-  readKey: (connectionId: string) => string | null;
+  readKey: (connectionId: string) => string | null | Promise<string | null>;
 }
 
 const endpoints = { anthropic: '/messages', openai: '/chat/completions' } as const;
@@ -29,7 +29,7 @@ const local = new Set(['127.0.0.1', 'localhost', '[::1]']);
 export class ModelProxy {
   /** New for every start of the program. */
   readonly password = randomBytes(32).toString('base64url');
-  private readonly server = http.createServer((request, response) => { this.handle(request, response); });
+  private readonly server = http.createServer((request, response) => { void this.handle(request, response); });
   private port = 0;
 
   constructor(private readonly options: ModelProxyOptions) {
@@ -70,7 +70,7 @@ export class ModelProxy {
     return `http://127.0.0.1:${String(this.port)}/${encodeURIComponent(connectionId)}`;
   }
 
-  private handle(request: IncomingMessage, response: ServerResponse): void {
+  private async handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
     if (!this.isAllowed(request)) {
       refuse(response, 401, 'Wrong password');
       return;
@@ -83,12 +83,13 @@ export class ModelProxy {
     }
     let key: string | null;
     try {
-      key = this.options.readKey(connection.id);
+      key = await this.options.readKey(connection.id);
     } catch {
       // The reason could mention the key, so it is not passed on.
       refuse(response, 500, 'The key could not be read');
       return;
     }
+    if (response.destroyed) return;
     this.forward(connection, key, url.search, request, response);
   }
 

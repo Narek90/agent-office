@@ -1,7 +1,10 @@
 import { languageNames, languages, type Language, type Texts } from '../shared/texts';
+import type { ConnectionView } from '../shared/connections';
+import { Connections } from './Connections';
 import { LogoMark } from './Logo';
 
 interface HomeProps {
+  connections: ConnectionView[];
   texts: Texts;
   version: string;
   language: Language;
@@ -9,7 +12,7 @@ interface HomeProps {
   onLanguage: (language: Language) => void;
 }
 
-export function Home({ texts, version, language, saveFailed, onLanguage }: HomeProps) {
+export function Home({ connections, texts, version, language, saveFailed, onLanguage }: HomeProps) {
   return (
     <div className="home">
       <aside className="side">
@@ -29,10 +32,9 @@ export function Home({ texts, version, language, saveFailed, onLanguage }: HomeP
         <p className="version">{texts.home.version} {version}</p>
       </aside>
       <main className="content">
-        <h1>{texts.home.title}</h1>
-        <p className="lead">{texts.home.text}</p>
-        <p className="note">{texts.home.trayHint}</p>
         {saveFailed && <p className="error" role="alert">{texts.saveFailed}</p>}
+        <Connections initial={connections} texts={texts} language={language} />
+        <p className="note">{texts.home.trayHint}</p>
       </main>
     </div>
   );

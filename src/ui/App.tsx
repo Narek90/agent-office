@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import type { AppInfo } from '../shared/api';
+import type { ConnectionView } from '../shared/connections';
 import { texts, type Language } from '../shared/texts';
 import { Home } from './Home';
 import { StartScreen } from './StartScreen';
 
-export function App({ info }: { info: AppInfo }) {
+export function App({ info, connections }: { info: AppInfo; connections: ConnectionView[] }) {
   const [starting, setStarting] = useState(true);
   const [language, setLanguage] = useState(info.language);
   const [saveFailed, setSaveFailed] = useState(false);
@@ -25,6 +26,6 @@ export function App({ info }: { info: AppInfo }) {
 
   if (starting) return <StartScreen texts={t} onDone={() => { setStarting(false); }} />;
   return (
-    <Home texts={t} version={info.version} language={language} saveFailed={saveFailed} onLanguage={changeLanguage} />
+    <Home connections={connections} texts={t} version={info.version} language={language} saveFailed={saveFailed} onLanguage={changeLanguage} />
   );
 }

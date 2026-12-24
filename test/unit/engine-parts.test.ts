@@ -96,7 +96,7 @@ describe('engine settings', () => {
     const config = engineConfig([], 'temporary', 'file:///plugin.js') as { permission: Record<string, unknown>; share: string; autoupdate: boolean };
     for (const action of ['*', 'edit', 'bash', 'webfetch', 'websearch', 'external_directory', 'grep']) expect(config.permission[action], action).toBe('ask');
     expect(config).toMatchObject({ share: 'disabled', autoupdate: false });
-    const environment = engineEnvironment({ PATH: 'C:\\Windows' }, { dataFolder: 'D:\\данные', toolsFolder: 'D:\\tools', config, username: 'u', password: 'p' });
+    const environment = engineEnvironment({ PATH: 'C:\\Windows' }, { dataFolder: 'D:\\данные', toolsFolder: 'D:\\tools', modelsFile: 'D:\\models.json', config, username: 'u', password: 'p' });
     expect(environment.PATH).toBe('D:\\tools;C:\\Windows');
     expect(environment.Path).toBeUndefined();
     for (const name of ['CONFIG', 'DATA', 'STATE', 'CACHE']) expect(environment[`XDG_${name}_HOME`]).toMatch(/^D:\\данные\\/);

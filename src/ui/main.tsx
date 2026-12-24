@@ -9,7 +9,7 @@ import { App } from './App';
 const root = document.getElementById('root');
 if (!root) throw new Error('The page has no root element');
 
-window.office.getAppInfo().then(
-  (info) => { createRoot(root).render(<StrictMode><App info={info} /></StrictMode>); },
+Promise.all([window.office.getAppInfo(), window.office.listConnections()]).then(
+  ([info, connections]) => { createRoot(root).render(<StrictMode><App info={info} connections={connections} /></StrictMode>); },
   (error: unknown) => { console.error('The app information is not available:', error); },
 );

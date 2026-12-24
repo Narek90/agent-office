@@ -10,6 +10,8 @@
     "src/main",
     "src/preload",
     "src/core",
+    "src/engines",
+    "src/proxy",
     "src/shared",
     "scripts/*.mjs",
     "test",

@@ -54,6 +54,17 @@ export function engineConfig(connections: readonly EngineConnection[], proxyPass
       name: connection.id,
       npm: connection.format === 'anthropic' ? '@ai-sdk/anthropic' : '@ai-sdk/openai-compatible',
       options: { baseURL: connection.proxyUrl, apiKey: proxyPassword },
+    }])),
+  };
+}
+
+/**
+ * The models go through a file, because Windows cuts a variable at 32 thousand characters and some
+ * services have hundreds of them. There is nothing secret in it.
+ */
+export function engineModels(connections: readonly EngineConnection[]): object {
+  return {
+    provider: Object.fromEntries(connections.map((connection) => [connection.id, {
       models: Object.fromEntries(connection.models.map((model) => [model.id, {
         name: model.id, tool_call: true, limit: { context: model.contextTokens, output: model.outputTokens },
       }])),
@@ -76,7 +87,7 @@ export function cleanEnvironment(source: Record<string, string | undefined>): Re
 
 export function engineEnvironment(
   source: Record<string, string | undefined>,
-  options: { dataFolder: string; toolsFolder: string; config: object; username: string; password: string },
+  options: { dataFolder: string; toolsFolder: string; config: object; modelsFile: string; username: string; password: string },
 ): Record<string, string> {
   const folder = (name: string): string => `${options.dataFolder}\\${name}`;
   const environment = cleanEnvironment(source);
@@ -89,6 +100,7 @@ export function engineEnvironment(
     XDG_DATA_HOME: folder('data'),
     XDG_STATE_HOME: folder('state'),
     XDG_CACHE_HOME: folder('cache'),
+    OPENCODE_CONFIG: options.modelsFile,
     OPENCODE_CONFIG_CONTENT: JSON.stringify(options.config),
     OPENCODE_SERVER_USERNAME: options.username,
     OPENCODE_SERVER_PASSWORD: options.password,

@@ -1,37 +1,8 @@
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
-import { rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { _electron, expect, test as base, type ElectronApplication, type Page } from '@playwright/test';
+import { expect, type ElectronApplication } from '@playwright/test';
+import { environment, test } from './office';
 
-interface Office { app: ElectronApplication; page: Page }
-
-// Each test gets its own data folder with Cyrillic and spaces in the path, never the user's one.
-const test = base.extend<{ data: string; launch: () => Promise<Office> }>({
-  // eslint-disable-next-line no-empty-pattern
-  data: async ({}, use) => {
-    const folder = mkdtempSync(join(tmpdir(), 'Офис агентов тест '));
-    await use(folder);
-    // Not rmSync: in Node 24.11 it silently leaves folders with Cyrillic names in place.
-    await rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
-  },
-  launch: async ({ data }, use) => {
-    const started: ElectronApplication[] = [];
-    await use(async () => {
-      const app = await _electron.launch({ args: ['.'], env: environment(data) });
-      started.push(app);
-      return { app, page: await app.firstWindow() };
-    });
-    for (const app of started) await app.close().catch(() => undefined);
-  },
-});
-
-function environment(data: string): Record<string, string> {
-  const copy: Record<string, string> = {};
-  for (const [name, value] of Object.entries(process.env)) if (value !== undefined) copy[name] = value;
-  delete copy['ELECTRON_RUN_AS_NODE'];
-  return { ...copy, AGENT_OFFICE_DATA_DIR: data };
-}
 const save = (data: string, language: string): void => { writeFileSync(join(data, 'settings.json'), JSON.stringify({ language })); };
 const visible = (app: ElectronApplication): Promise<boolean> =>
   app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.isVisible() ?? false);
@@ -40,7 +11,7 @@ test('shows the start animation, then opens the office by itself', async ({ laun
   save(data, 'ru');
   const { page } = await launch();
   await expect(page.getByText('Открываем офис')).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Офис открыт' })).toBeVisible({ timeout: 6000 });
+  await expect(page.getByRole('heading', { name: 'Подключите модель' })).toBeVisible({ timeout: 6000 });
 });
 
 test('any key skips the start animation', async ({ launch, data }) => {
@@ -48,7 +19,7 @@ test('any key skips the start animation', async ({ launch, data }) => {
   const { page } = await launch();
   await expect(page.getByText('Opening the office')).toBeVisible();
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('heading', { name: 'The office is open' })).toBeVisible({ timeout: 1000 });
+  await expect(page.getByRole('heading', { name: 'Connect a model' })).toBeVisible({ timeout: 1000 });
 });
 
 test('changes the language and remembers it after a restart', async ({ launch, data }) => {
@@ -56,7 +27,7 @@ test('changes the language and remembers it after a restart', async ({ launch, d
   const first = await launch();
   await first.page.getByRole('button').click();
   await first.page.getByRole('radio', { name: 'English' }).check();
-  await expect(first.page.getByRole('heading', { name: 'The office is open' })).toBeVisible();
+  await expect(first.page.getByRole('heading', { name: 'Connect a model' })).toBeVisible();
   await expect(first.page.locator('html')).toHaveAttribute('lang', 'en');
   await expect.poll(() => readFileSync(join(data, 'settings.json'), 'utf8')).toContain('"en"');
   await first.app.close();
@@ -77,7 +48,9 @@ test('the window is isolated from the system', async ({ launch }) => {
   expect(await page.evaluate(() => {
     const scope = globalThis as unknown as Record<string, unknown>;
     return { require: typeof scope['require'], process: typeof scope['process'], methods: Object.keys(scope['office'] as object).sort() };
-  })).toEqual({ require: 'undefined', process: 'undefined', methods: ['getAppInfo', 'setLanguage'] });
+  })).toEqual({ require: 'undefined', process: 'undefined', methods: [
+    'addConnection', 'checkConnection', 'getAppInfo', 'listConnections', 'openPage', 'removeConnection', 'replaceKey', 'setLanguage',
+  ] });
 
   expect(await page.evaluate(() => {
     const { office } = globalThis as unknown as { office: { setLanguage(value: unknown): Promise<void> } };
