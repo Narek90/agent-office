@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { expect, type ElectronApplication } from '@playwright/test';
-import { enter, environment, test } from './office';
+import { expect, type ElectronApplication, type Page } from '@playwright/test';
+import { enter, environment, seed, test } from './office';
 
 const save = (data: string, language: string): void => { writeFileSync(join(data, 'settings.json'), JSON.stringify({ language })); };
 const visible = (app: ElectronApplication): Promise<boolean> =>
@@ -36,6 +36,31 @@ test('changes the language and remembers it after a restart', async ({ launch, d
   await expect(second.page.getByText('Opening the office')).toBeVisible();
 });
 
+test('settings: the theme and the messages are remembered', async ({ launch, data }) => {
+  save(data, 'ru');
+  seed(data);
+  const isDark = (page: Page): Promise<boolean> => page.evaluate("matchMedia('(prefers-color-scheme: dark)').matches");
+  const first = await launch();
+  // Playwright replaces the theme of the system, unless it is told not to.
+  await first.page.emulateMedia({ colorScheme: null });
+  await enter(first.page);
+  await first.page.getByRole('radio', { name: 'Тёмная' }).check();
+  await expect.poll(() => isDark(first.page)).toBe(true);
+  await first.page.getByRole('radio', { name: 'Светлая' }).check();
+  await expect.poll(() => isDark(first.page)).toBe(false);
+  await first.page.getByRole('radio', { name: 'Тёмная' }).check();
+  await first.page.getByRole('checkbox', { name: 'Задача готова' }).uncheck();
+  await expect.poll(() => JSON.parse(readFileSync(join(data, 'settings.json'), 'utf8')) as unknown).toMatchObject({ theme: 'dark', notifications: { waiting: true, done: false, error: true } });
+  await first.app.close();
+
+  const { page } = await launch();
+  await page.emulateMedia({ colorScheme: null });
+  await enter(page);
+  expect(await isDark(page)).toBe(true);
+  await expect(page.getByRole('radio', { name: 'Тёмная' })).toBeChecked();
+  await expect(page.getByRole('checkbox', { name: 'Задача готова' })).not.toBeChecked();
+});
+
 test('the window is isolated from the system', async ({ launch }) => {
   const { app, page } = await launch();
   const preferences = await app.evaluate(({ BrowserWindow }) => {
@@ -50,8 +75,8 @@ test('the window is isolated from the system', async ({ launch }) => {
     return { require: typeof scope['require'], process: typeof scope['process'], methods: Object.keys(scope['office'] as object).sort() };
   })).toEqual({ require: 'undefined', process: 'undefined', methods: [
     'addConnection', 'addProject', 'answerQuestion', 'checkConnection', 'continueInterrupted', 'continueTask', 'fireWorker', 'getAppInfo', 'getChanges', 'getOffice', 'getTask',
-    'giveTask', 'listConnections', 'onOfficeChange', 'openPage', 'removeConnection', 'removeProject', 'replaceKey', 'returnWorker', 'saveWorker', 'setLanguage',
-    'setLimit', 'stopTask', 'undoEdits',
+    'giveTask', 'listConnections', 'onOfficeChange', 'onOpenTask', 'openPage', 'removeConnection', 'removeProject', 'replaceKey', 'returnWorker', 'saveWorker', 'setLanguage',
+    'setLimit', 'setNotifications', 'setTheme', 'stopTask', 'undoEdits',
   ] });
 
   expect(await page.evaluate(() => {

@@ -4,8 +4,10 @@ import type { OfficeProblem, OfficeView, Project, Reason, TaskState, TaskView, W
 import { fill, type Language, type Texts } from '../shared/texts';
 import { Icon, type IconName } from './Icon';
 
+export const sections = ['office', 'projects', 'history', 'settings'] as const;
+export type Section = (typeof sections)[number];
 export type Page =
-  | { name: 'office' | 'projects' | 'settings' }
+  | { name: Section }
   | { name: 'hire'; workerId: string | null }
   | { name: 'give'; workerId: string | null; projectId: string | null }
   | { name: 'task'; taskId: string };
@@ -15,6 +17,8 @@ export interface ScreenProps {
   texts: Texts;
   language: Language;
   go: (page: Page) => void;
+  /** The section from which this page was opened. */
+  from: Section;
 }
 
 /** Every screen begins with its heading, and the reading place moves there. */
@@ -35,8 +39,8 @@ export function Heading({ title, lead, children }: { title: string; lead?: strin
   );
 }
 
-export function BackLink({ texts, go }: Pick<ScreenProps, 'texts' | 'go'>) {
-  return <button type="button" className="back" onClick={() => { go({ name: 'office' }); }}><Icon name="back" />{texts.nav.office}</button>;
+export function BackLink({ texts, go, from }: Pick<ScreenProps, 'texts' | 'go' | 'from'>) {
+  return <button type="button" className="back" onClick={() => { go({ name: from }); }}><Icon name="back" />{texts.nav[from]}</button>;
 }
 
 /** The colour depends on the place in the team, so it stays the same everywhere. */
@@ -60,16 +64,25 @@ export function ProblemLine({ problem, texts }: { problem: OfficeProblem | null;
 /** Asks again before something that cannot be taken back at once. */
 export function Sure({ label, question, yes, texts, onYes, asButton = false }: { label: string; question: string; yes: string; texts: Texts; onYes: () => void; asButton?: boolean }) {
   const [asking, setAsking] = useState(false);
-  if (!asking) return <button type="button" className={asButton ? 'button' : 'link'} onClick={() => { setAsking(true); }}>{label}</button>;
+  const [refused, setRefused] = useState(false);
+  // After "no" the keyboard is back where it was.
+  if (!asking) return <button type="button" autoFocus={refused} className={asButton ? 'button' : 'link'} onClick={() => { setAsking(true); }}>{label}</button>;
   return (
     <div className="sure" role="group" aria-label={question}>
       <b>{question}</b>
       <div className="actions">
-        <button type="button" className="danger-button" onClick={() => { setAsking(false); onYes(); }}>{yes}</button>
-        <button type="button" className="button" autoFocus onClick={() => { setAsking(false); }}>{texts.questions.no}</button>
+        <button type="button" className="danger-button" onClick={() => { setRefused(false); setAsking(false); onYes(); }}>{yes}</button>
+        <button type="button" className="button" autoFocus onClick={() => { setRefused(true); setAsking(false); }}>{texts.questions.no}</button>
       </div>
     </div>
   );
+}
+
+/** Only the mark is shown, so the name of the task goes into the words for a screen reader. */
+export function StopButton({ task, texts, onStop }: { task: TaskView; texts: Texts; onStop: (id: string) => void }) {
+  const queued = task.state === 'queued';
+  const words = fill(queued ? texts.office.unqueue : texts.office.stop, { task: task.title });
+  return <button type="button" className="icon-button" aria-label={words} title={words} onClick={() => { onStop(task.id); }}><Icon name={queued ? 'close' : 'stopped'} /></button>;
 }
 
 const isServiceProblem = (reason: Reason): reason is Problem => (problems as readonly string[]).includes(reason);

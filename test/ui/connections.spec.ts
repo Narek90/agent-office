@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, type Page } from '@playwright/test';
 import { FakeServices, goodKey } from '../fake-models/fake-services';
-import { enter, test as base, type Office } from './office';
+import { enter, seed, test as base, type Office } from './office';
 
 // The real window and the real encryption of Windows, but no internet: all services are fake.
 const test = base.extend<{ fake: FakeServices; open: (language?: 'ru' | 'en') => Promise<Office> }>({
@@ -14,6 +14,7 @@ const test = base.extend<{ fake: FakeServices; open: (language?: 'ru' | 'en') =>
     await fake.stop();
   },
   open: async ({ launch, data, fake }, use) => {
+    seed(data);
     await use(async (language = 'ru') => {
       writeFileSync(join(data, 'settings.json'), JSON.stringify({ language }));
       const office = await launch({ AGENT_OFFICE_TEST_SERVICES: JSON.stringify(fake.addresses) });
@@ -23,7 +24,7 @@ const test = base.extend<{ fake: FakeServices; open: (language?: 'ru' | 'en') =>
   },
 });
 const connect = async (page: Page, key = goodKey): Promise<void> => {
-  await page.getByLabel('2. Ключ').fill(key);
+  await page.locator('#key').fill(key);
   await page.getByRole('button', { name: 'Проверить и сохранить' }).click();
 };
 
@@ -32,7 +33,7 @@ test('a beginner connects a model in three steps, and the key stays secret', asy
   await page.getByRole('radio', { name: 'Anthropic' }).check();
   await connect(page, 'sk-wrong');
   await expect(page.getByRole('alert')).toContainText('Ключ не принят');
-  await expect(page.getByLabel('2. Ключ Anthropic')).toBeFocused();
+  await expect(page.getByLabel('Ключ Anthropic')).toBeFocused();
 
   await connect(page);
   await expect(page.getByRole('heading', { name: 'Anthropic' })).toBeFocused();
@@ -151,7 +152,7 @@ test('fits the smallest window and survives a second click while checking', asyn
   };
   await shot('form');
   fake.delay = 300;
-  await page.getByLabel('2. Ключ').fill(goodKey);
+  await page.getByLabel('Ключ Anthropic').fill(goodKey);
   const button = page.getByRole('button', { name: 'Проверить и сохранить' });
   await button.dblclick();
   await expect(page.getByText('Подключено', { exact: true })).toBeVisible();

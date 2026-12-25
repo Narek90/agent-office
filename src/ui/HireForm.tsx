@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { levels, type ConnectionView } from '../shared/connections';
-import { modes, roles, type Mode, type Role, type Worker } from '../shared/office';
-import { fill, type Texts } from '../shared/texts';
+import { modes, roles, type Mode, type OfficeView, type Role, type Worker } from '../shared/office';
+import { fill, languages, texts as allTexts, type Language, type Texts } from '../shared/texts';
 import { priceText } from './Models';
 import { Avatar, BackLink, Heading, ProblemLine, type ScreenProps } from './parts';
 import { useAction } from './useOffice';
@@ -10,42 +10,71 @@ interface HireFormProps extends ScreenProps { connections: ConnectionView[]; wor
 
 const usualMode: Record<Role, Mode> = { programmer: 'edit', reviewer: 'look', tester: 'edit', writer: 'edit', researcher: 'look', custom: 'edit' };
 const instructionOf = (role: Role, texts: Texts): string => (role === 'custom' ? '' : texts.roles[role].instruction);
+const serviceName = (connection: ConnectionView, texts: Texts): string => connection.name || texts.connect.services[connection.service].name;
 const modelKey = (connectionId: string, modelId: string): string => JSON.stringify([connectionId, modelId]);
 
-export function HireForm({ office, connections, worker, texts, language, go }: HireFormProps) {
-  const t = texts.hire;
+interface Hiring { office: OfficeView; connections: ConnectionView[]; worker: Worker | null; texts: Texts; onDone: () => void }
+
+/** What is chosen for a worker, and how it is saved. */
+export function useHiring({ office, connections, worker, texts, onDone }: Hiring) {
   const suggestions = connections.flatMap((connection) => levels.flatMap((level) => {
     const model = connection.models.find(({ id }) => id === connection.suggested[level]);
     return model ? [{ key: modelKey(connection.id, model.id), level, model, connection }] : [];
   }));
   const known = new Set(connections.flatMap(({ id, models }) => models.map((model) => modelKey(id, model.id))));
-  const serviceName = (connection: ConnectionView): string => connection.name || texts.connect.services[connection.service].name;
 
   const [role, setRole] = useState<Role>(worker?.role ?? 'programmer');
-  const [name, setName] = useState(() => worker?.name ?? t.names.split(', ').find((free) => !office.workers.some((other) => other.name === free)) ?? '');
+  const [name, setName] = useState(() => worker?.name ?? texts.hire.names.split(', ').find((free) => !office.workers.some((other) => other.name === free)) ?? '');
   const [instruction, setInstruction] = useState(worker?.instruction ?? instructionOf('programmer', texts));
   const [mode, setMode] = useState<Mode>(worker?.mode ?? 'edit');
   const [model, setModel] = useState(() => {
     if (worker) return modelKey(worker.connectionId, worker.modelId);
     return suggestions.find(({ level }) => level === 'regular')?.key ?? [...known][0] ?? '';
   });
-  const [other, setOther] = useState(!suggestions.some(({ key }) => key === model));
   const { busy, problem, run } = useAction();
 
   const changeRole = (next: Role): void => {
     // Words that the person wrote themselves are not replaced.
-    if (instruction.trim() === '' || instruction === instructionOf(role, texts)) setInstruction(instructionOf(next, texts));
+    if (instruction.trim() === '' || languages.some((language) => instruction === instructionOf(role, allTexts[language]))) setInstruction(instructionOf(next, texts));
     setMode(usualMode[next]);
     setRole(next);
   };
   const submit = (): void => {
     const [connectionId = '', modelId = ''] = known.has(model) ? JSON.parse(model) as string[] : [];
-    run(() => window.office.saveWorker({ id: worker?.id ?? null, name, role, instruction, connectionId, modelId, mode }), () => { go({ name: 'office' }); });
+    run(() => window.office.saveWorker({ id: worker?.id ?? null, name, role, instruction, connectionId, modelId, mode }), onDone);
   };
+  return { suggestions, known, role, changeRole, name, setName, instruction, setInstruction, mode, setMode, model, setModel, busy, problem, submit };
+}
+
+/** All models of all services in one list. */
+export function ModelSelect({ id, value, known, connections, wrong, empty, texts, language, onChange }: {
+  id: string; value: string; known: ReadonlySet<string>; connections: ConnectionView[]; wrong: boolean; empty: string; texts: Texts; language: Language; onChange: (model: string) => void;
+}) {
+  return (
+    <select id={id} value={known.has(value) ? value : ''} aria-invalid={wrong} onChange={(event) => { onChange(event.target.value); }}>
+      {!known.has(value) && <option value="" disabled>{empty}</option>}
+      {connections.map((connection) => (
+        <optgroup key={connection.id} label={serviceName(connection, texts)}>
+          {connection.models.map((item) => {
+            const level = levels.find((code) => connection.suggested[code] === item.id);
+            return <option key={item.id} value={modelKey(connection.id, item.id)}>{`${level ? `${texts.models.levels[level].name}: ` : ''}${item.name} (${priceText(item, texts, language)})`}</option>;
+          })}
+        </optgroup>
+      ))}
+    </select>
+  );
+}
+
+export function HireForm({ office, connections, worker, texts, language, go, from }: HireFormProps) {
+  const t = texts.hire;
+  const {
+    suggestions, known, role, changeRole, name, setName, instruction, setInstruction, mode, setMode, model, setModel, busy, problem, submit,
+  } = useHiring({ office, connections, worker, texts, onDone: () => { go({ name: 'office' }); } });
+  const [other, setOther] = useState(!suggestions.some(({ key }) => key === model));
 
   return (
     <form className="form" noValidate onSubmit={(event) => { event.preventDefault(); submit(); }}>
-      <BackLink texts={texts} go={go} />
+      <BackLink texts={texts} go={go} from={from} />
       <Heading title={worker ? fill(t.changeTitle, { name: worker.name }) : t.title} lead={worker ? t.changeLead : t.lead} />
       <div className="with-side">
         <div className="fields">
@@ -67,7 +96,7 @@ export function HireForm({ office, connections, worker, texts, language, go }: H
             {suggestions.map(({ key, level, model: suggested, connection }) => (
               <label key={key} className="option">
                 <input type="radio" name="model" checked={!other && key === model} onChange={() => { setModel(key); setOther(false); }} />
-                <span><b>{texts.models.levels[level].name}</b><small>{suggested.name}{connections.length > 1 && `, ${serviceName(connection)}`}</small><small>{priceText(suggested, texts, language)}</small></span>
+                <span><b>{texts.models.levels[level].name}</b><small>{suggested.name}{connections.length > 1 && `, ${serviceName(connection, texts)}`}</small><small>{priceText(suggested, texts, language)}</small></span>
               </label>
             ))}
             {suggestions.length > 0 && (
@@ -81,14 +110,7 @@ export function HireForm({ office, connections, worker, texts, language, go }: H
           {other && (
             <div className="field">
               <label htmlFor="worker-model">{t.chooseModel}</label>
-              <select id="worker-model" value={known.has(model) ? model : ''} aria-invalid={problem === 'worker-model'} onChange={(event) => { setModel(event.target.value); }}>
-                {!known.has(model) && <option value="" disabled>{worker ? t.noModel : t.chooseModel}</option>}
-                {connections.map((connection) => (
-                  <optgroup key={connection.id} label={serviceName(connection)}>
-                    {connection.models.map((item) => <option key={item.id} value={modelKey(connection.id, item.id)}>{`${item.name} (${priceText(item, texts, language)})`}</option>)}
-                  </optgroup>
-                ))}
-              </select>
+              <ModelSelect id="worker-model" value={model} wrong={problem === 'worker-model'} empty={worker ? t.noModel : t.chooseModel} onChange={setModel} {...{ known, connections, texts, language }} />
             </div>
           )}
           <div className="field">

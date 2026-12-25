@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { app, dialog, Menu, shell } from 'electron';
+import { app, dialog, Menu, nativeTheme, shell } from 'electron';
 import { Connections } from '../core/connections/connections';
 import { testServices } from '../core/connections/test-services';
 import { chooseDataFolder } from '../core/data-folder';
@@ -7,11 +7,12 @@ import { Office } from '../core/office';
 import { readSettings, writeSettings, type Settings } from '../core/settings';
 import { Store } from '../core/store';
 import { OpenCodeEngine } from '../engines/opencode';
-import { officeChanged } from '../shared/api';
+import { officeChanged, openTask } from '../shared/api';
 import { pages, type ConnectionResult } from '../shared/connections';
-import { languageForLocale, texts } from '../shared/texts';
+import { fill, languageForLocale, texts } from '../shared/texts';
 import { registerIpc } from './ipc';
 import { keyVault } from './key-vault';
+import { createNotifications, type OfficeNotifications } from './notifications';
 import { hardenSessions, hardenWebContents } from './security';
 import { createTray, type OfficeTray } from './tray';
 import { registerUiScheme, serveUi } from './ui-protocol';
@@ -23,12 +24,15 @@ if (dataFolder) app.setPath('userData', dataFolder);
 
 app.enableSandbox();
 app.setAppUserModelId(app.isPackaged ? 'com.narek90.agent-office' : 'com.narek90.agent-office.dev');
+// Windows shows messages only for a program that it knows under a constant name.
+app.setToastActivatorCLSID(app.isPackaged ? '{bf6be935-91b2-406c-ae57-544aef597436}' : '{0464ef38-8d8b-4c7d-b0d1-8e688c0f839b}');
 registerUiScheme();
 hardenWebContents();
 
 let window: OfficeWindow | undefined;
 let tray: OfficeTray | undefined;
 let office: Office | undefined;
+let notifications: OfficeNotifications | undefined;
 let officeClosed = false;
 
 // The lock belongs to the data folder, so it is taken after the folder is chosen.
@@ -36,6 +40,8 @@ if (app.requestSingleInstanceLock()) {
   app.on('second-instance', () => window?.show());
   app.on('before-quit', () => window?.allowClose());
   app.on('will-quit', (event) => {
+    // A click would lead nowhere after that.
+    notifications?.clear();
     if (!office || officeClosed) {
       tray?.destroy();
       return;
@@ -63,6 +69,7 @@ function start(): void {
     settings = { ...settings, ...changes };
     writeSettings(file, settings);
   };
+  nativeTheme.themeSource = settings.theme;
 
   const connections = new Connections({
     file: join(data, 'connections.json'), vault: keyVault,
@@ -77,6 +84,12 @@ function start(): void {
     quit: () => { app.quit(); },
   });
   tray = officeTray;
+  const messages = createNotifications((taskId) => {
+    officeWindow.show();
+    officeWindow.signal(openTask, taskId);
+  });
+  notifications = messages;
+  officeWindow.onWatched(() => { messages.clear(); });
 
   const engineFolder = join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'engine');
   const openOffice = new Office({
@@ -88,11 +101,14 @@ function start(): void {
     },
     words: () => workerWords(texts[settings.language].worker),
     onChange: () => { officeWindow.signal(officeChanged); },
+    onNews: (kind, task) => {
+      if (settings.notifications[kind] && !officeWindow.isWatched()) messages.show(task.id, fill(texts[settings.language].news[kind], { name: task.worker }), task.title);
+    },
   });
   office = openOffice;
 
   registerIpc({
-    getAppInfo: () => ({ version: app.getVersion(), language: settings.language }),
+    getAppInfo: () => ({ version: app.getVersion(), language: settings.language, theme: settings.theme, notifications: settings.notifications }),
     setLanguage: (language) => {
       officeTray.setLanguage(language);
       change({ language });
@@ -124,6 +140,11 @@ function start(): void {
       change({ limit });
       openOffice.setLimit(limit);
     },
+    setTheme: (theme) => {
+      change({ theme });
+      nativeTheme.themeSource = theme;
+    },
+    setNotifications: (wanted) => { change({ notifications: wanted }); },
   });
 
   function refreshed(result: ConnectionResult): ConnectionResult {

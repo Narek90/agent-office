@@ -1,37 +1,48 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ConnectionView } from '../shared/connections';
-import { MAX_LIMIT, type OfficeView } from '../shared/office';
-import { fill, languageNames, languages, type Language, type Texts } from '../shared/texts';
-import { Connections } from './Connections';
+import { everything } from '../shared/history';
+import type { OfficeView } from '../shared/office';
+import { fill, type Texts } from '../shared/texts';
 import { GiveTask } from './GiveTask';
 import { HireForm } from './HireForm';
+import { HistoryScreen } from './HistoryScreen';
 import { Icon } from './Icon';
 import { LogoMark } from './Logo';
 import { OfficeScreen } from './OfficeScreen';
-import { type Page, type ScreenProps } from './parts';
+import { sections, type Page, type ScreenProps, type Section } from './parts';
 import { ProjectsScreen } from './ProjectsScreen';
+import { SettingsScreen, type Look } from './SettingsScreen';
 import { TaskScreen } from './TaskScreen';
 
 interface HomeProps {
   connections: ConnectionView[];
+  onConnections: (connections: ConnectionView[]) => void;
   office: OfficeView;
   texts: Texts;
-  version: string;
-  language: Language;
+  look: Look;
+  onLook: (changes: Partial<Look>) => void;
   saveFailed: boolean;
-  onLanguage: (language: Language) => void;
+  version: string;
 }
 
-const sections = ['office', 'projects', 'settings'] as const;
+const isSection = (name: Page['name']): name is Section => (sections as readonly string[]).includes(name);
 
-export function Home({ connections: atStart, office, texts, version, language, saveFailed, onLanguage }: HomeProps) {
-  const [connections, setConnections] = useState(atStart);
+export function Home({ connections, onConnections, office, texts, look, onLook, saveFailed, version }: HomeProps) {
   // Without a model nothing else can be done.
-  const [page, setPage] = useState<Page>({ name: atStart.length === 0 ? 'settings' : 'office' });
-  const go = (next: Page): void => { setPage(next.name === 'hire' && connections.length === 0 ? { name: 'settings' } : next); };
-  const section = page.name === 'projects' || page.name === 'settings' ? page.name : 'office';
+  const [{ page, section }, setPlace] = useState<{ page: Page; section: Section }>(() => {
+    const name = connections.length === 0 ? 'settings' : 'office';
+    return { page: { name }, section: name };
+  });
+  // Here, so that the filters are the same after a look at one of the tasks.
+  const [filter, setFilter] = useState(everything);
+  const go = (wanted: Page): void => {
+    const next: Page = wanted.name === 'hire' && connections.length === 0 ? { name: 'settings' } : wanted;
+    setPlace((before) => ({ page: next, section: isSection(next.name) ? next.name : before.section }));
+  };
+  useEffect(() => window.office.onOpenTask((taskId) => { setPlace({ page: { name: 'task', taskId }, section: 'office' }); }), []);
+
   const waiting = office.tasks.filter(({ questions }) => questions.length > 0).length;
-  const props: ScreenProps = { office, texts, language, go };
+  const props: ScreenProps = { office, texts, language: look.language, go, from: section };
 
   return (
     <div className="home">
@@ -48,57 +59,18 @@ export function Home({ connections: atStart, office, texts, version, language, s
             </button>
           ))}
         </nav>
-        <fieldset className="languages">
-          <legend>{texts.language}</legend>
-          {languages.map((code) => (
-            <label key={code} className="language" lang={code}>
-              <input type="radio" name="language" checked={code === language} onChange={() => { onLanguage(code); }} />
-              {languageNames[code]}
-            </label>
-          ))}
-        </fieldset>
         <p className="version">{texts.home.version} {version}</p>
       </aside>
-      <main className={page.name === 'settings' ? 'content content-narrow' : 'content'} key={JSON.stringify(page)}>
+      <main className="content" key={JSON.stringify(page)}>
         {saveFailed && <p className="error" role="alert">{texts.saveFailed}</p>}
         {page.name === 'office' && <OfficeScreen {...props} />}
         {page.name === 'projects' && <ProjectsScreen {...props} />}
+        {page.name === 'history' && <HistoryScreen {...props} filter={filter} onFilter={setFilter} />}
         {page.name === 'hire' && <HireForm {...props} connections={connections} worker={office.workers.find(({ id }) => id === page.workerId) ?? null} />}
         {page.name === 'give' && <GiveTask {...props} workerId={page.workerId} projectId={page.projectId} />}
         {page.name === 'task' && <TaskScreen {...props} taskId={page.taskId} />}
-        {page.name === 'settings' && (
-          <>
-            {connections.length > 0 && office.workers.length === 0 && (
-              <section className="card next-step">
-                <h2>{texts.office.noWorkers.title}</h2>
-                <p>{texts.office.noWorkers.text}</p>
-                <div className="actions"><button type="button" className="main-button" onClick={() => { go({ name: 'hire', workerId: null }); }}>{texts.office.hire}</button></div>
-              </section>
-            )}
-            <Connections connections={connections} onChange={setConnections} texts={texts} language={language} />
-            {connections.length > 0 && <LimitCard office={office} texts={texts} />}
-            <p className="note">{texts.home.trayHint}</p>
-          </>
-        )}
+        {page.name === 'settings' && <SettingsScreen {...{ connections, onConnections, office, texts, look, onLook }} />}
       </main>
     </div>
-  );
-}
-
-function LimitCard({ office, texts }: { office: OfficeView; texts: Texts }) {
-  const t = texts.settings;
-  const [failed, setFailed] = useState(false);
-  return (
-    <section className="card">
-      <div className="field">
-        <label htmlFor="limit">{t.limit}</label>
-        <select id="limit" className="short" value={office.limit} aria-describedby="limit-hint"
-          onChange={(event) => { window.office.setLimit(Number(event.target.value)).then(() => { setFailed(false); }, () => { setFailed(true); }); }}>
-          {Array.from({ length: MAX_LIMIT }, (_, index) => <option key={index} value={index + 1}>{index + 1}</option>)}
-        </select>
-        <p className="hint" id="limit-hint">{t.limitHint}</p>
-        {failed && <p className="error" role="alert">{texts.officeProblems['not-saved']}</p>}
-      </div>
-    </section>
   );
 }

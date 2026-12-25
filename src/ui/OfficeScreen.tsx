@@ -2,13 +2,13 @@ import { useState } from 'react';
 import { isActive, isEnded, isInterrupted, type TaskView, type Worker } from '../shared/office';
 import { fill } from '../shared/texts';
 import { Icon } from './Icon';
-import { Avatar, Heading, ProblemLine, StateMark, Sure, taskLine, timeOf, whoAndWhere, type ScreenProps } from './parts';
+import { Avatar, Heading, ProblemLine, StateMark, StopButton, Sure, taskLine, timeOf, whoAndWhere, type ScreenProps } from './parts';
 import { QuestionCard } from './QuestionCard';
 import { useAction } from './useOffice';
 
 const recent = 5;
 
-export function OfficeScreen({ office, texts, language, go }: ScreenProps) {
+export function OfficeScreen({ office, texts, language, go, from }: ScreenProps) {
   const t = texts.office;
   const { tasks, workers } = office;
   const [all, setAll] = useState(false);
@@ -20,20 +20,8 @@ export function OfficeScreen({ office, texts, language, go }: ScreenProps) {
   const queued = tasks.filter(({ state }) => state === 'queued').reverse();
   const ended = tasks.filter(isEnded).sort((a, b) => (b.endedAt ?? '').localeCompare(a.endedAt ?? ''));
   const interrupted = tasks.filter(isInterrupted);
-  const card = (task: TaskView) => <TaskCard key={task.id} {...{ task, office, texts, language, go }} />;
+  const card = (task: TaskView) => <TaskCard key={task.id} {...{ task, office, texts, language, go, from }} stop={(id) => { run(() => window.office.stopTask(id)); }} />;
 
-  if (workers.length === 0) {
-    return (
-      <>
-        <Heading title={texts.nav.office} />
-        <section className="card empty">
-          <h2>{t.noWorkers.title}</h2>
-          <p>{t.noWorkers.text}</p>
-          <div className="actions"><button type="button" className="main-button" onClick={() => { go({ name: 'hire', workerId: null }); }}>{t.hire}</button></div>
-        </section>
-      </>
-    );
-  }
   return (
     <>
       <Heading title={texts.nav.office} lead={fill(t.summary, { active: String(tasks.filter(isActive).length), queued: String(queued.length) })}>
@@ -41,6 +29,12 @@ export function OfficeScreen({ office, texts, language, go }: ScreenProps) {
         {team.length > 0 && <button type="button" className="main-button" onClick={() => { go({ name: 'give', workerId: null, projectId: null }); }}>{t.give}</button>}
       </Heading>
       <ProblemLine problem={problem} texts={texts} />
+      {team.length === 0 && (
+        <section className="card empty">
+          <h2>{t.noWorkers.title}</h2>
+          <p>{t.noWorkers.text}</p>
+        </section>
+      )}
       {interrupted.length > 0 && (
         <section className="card interrupted">
           <h2>{fill(t.interrupted.title, { count: String(interrupted.length) })}</h2>
@@ -56,7 +50,13 @@ export function OfficeScreen({ office, texts, language, go }: ScreenProps) {
           </div>
         </section>
       )}
-      {tasks.length === 0 ? <p className="lead">{t.noTasks}</p> : (
+      {tasks.length === 0 ? team.length > 0 && (
+        <section className="card empty">
+          <h2>{t.noTasks.title}</h2>
+          <p>{t.noTasks.text}</p>
+          <div className="actions"><button type="button" className="button" onClick={() => { go({ name: 'give', workerId: null, projectId: null }); }}>{t.give}</button></div>
+        </section>
+      ) : (
         <div className="columns">
           <section className="column">
             <h2 className="column-title state-working"><Icon name="working" />{t.columns.working}<span>{working.length}</span></h2>
@@ -73,18 +73,19 @@ export function OfficeScreen({ office, texts, language, go }: ScreenProps) {
           </section>
         </div>
       )}
-      <Team {...{ office, texts, language, go }} />
+      <Team {...{ office, texts, language, go, from }} />
     </>
   );
 }
 
-function TaskCard({ task, office, texts, language, go }: ScreenProps & { task: TaskView }) {
+function TaskCard({ task, office, texts, language, go, stop }: ScreenProps & { task: TaskView; stop: (id: string) => void }) {
   const place = whoAndWhere(task, office);
   if (!place) return null;
   const line = taskLine(task, office, texts);
   return (
     <article className="task-card">
-      <p className="who"><Avatar worker={place.worker} workers={office.workers} /><b>{place.worker.name}</b></p>
+      <p className="who"><Avatar worker={place.worker} workers={office.workers} /><b>{place.worker.name}</b>
+        {!isEnded(task) && <StopButton task={task} texts={texts} onStop={stop} />}</p>
       <h3><button type="button" onClick={() => { go({ name: 'task', taskId: task.id }); }}>{task.title}</button></h3>
       {(task.state === 'stopped' || task.state === 'error' || task.state === 'starting') && <StateMark state={task.state} texts={texts} />}
       {line && <p className="task-line">{line}</p>}
@@ -99,23 +100,33 @@ function Team({ office, texts, go }: ScreenProps) {
   const { problem, run } = useAction();
   const team = workers.filter(({ fired }) => !fired);
   const fired = workers.filter((worker) => worker.fired);
-  const jobs = (worker: Worker): number => tasks.filter((task) => task.workerId === worker.id && !isEnded(task)).length;
+  const jobs = (worker: Worker): TaskView[] => tasks.filter((task) => task.workerId === worker.id && !isEnded(task));
   return (
     <section className="card">
       <h2>{t.team}</h2>
       <ProblemLine problem={problem} texts={texts} />
       <ul className="team">
-        {team.map((worker) => (
+        {team.map((worker) => {
+          const open = jobs(worker);
+          const active = open.filter(isActive);
+          return (
           <li key={worker.id} aria-label={worker.name}>
             <Avatar worker={worker} workers={workers} large />
             <h3>{worker.name}</h3>
             <p className="hint">{texts.roles[worker.role].name}<br />{texts.modes[worker.mode].name}</p>
-            <p><b>{jobs(worker) > 0 ? fill(texts.give.jobs, { count: String(jobs(worker)) }) : texts.give.noJobs}</b></p>
+            <p><b>{open.length > 0 ? fill(texts.give.jobs, { count: String(open.length) }) : texts.give.noJobs}</b></p>
+            {active.map((task) => (
+              <p key={task.id} className="now">
+                <button type="button" className="link" onClick={() => { go({ name: 'task', taskId: task.id }); }}>{task.title}</button>
+                <small>{taskLine(task, office, texts) || texts.task.states[task.state]}</small>
+              </p>
+            ))}
             <button type="button" className="button" onClick={() => { go({ name: 'give', workerId: worker.id, projectId: null }); }}>{t.give}</button>
             <button type="button" className="link" onClick={() => { go({ name: 'hire', workerId: worker.id }); }}>{t.change}</button>
             <Sure label={t.fire} question={t.fireSure} yes={t.fireYes} texts={texts} onYes={() => { run(() => window.office.fireWorker(worker.id)); }} />
           </li>
-        ))}
+          );
+        })}
       </ul>
       {fired.length > 0 && (
         <details>

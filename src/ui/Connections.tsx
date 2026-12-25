@@ -10,36 +10,40 @@ interface ConnectionsProps {
   onChange: (connections: ConnectionView[]) => void;
   texts: Texts;
   language: Language;
+  /** On the first start it is a screen of its own. */
+  alone?: boolean;
+  onAdded?: (connection: ConnectionView) => void;
 }
 
-export function Connections({ connections, onChange, texts, language }: ConnectionsProps) {
+export function Connections({ connections, onChange, texts, language, alone = false, onAdded }: ConnectionsProps) {
   const t = texts.connections;
   const [form, setForm] = useState<{ replacing: string | null } | null>(null);
   const [focused, setFocused] = useState<string | null>(null);
 
   if (form || connections.length === 0) {
     return (
-      <ConnectForm key={form?.replacing ?? 'new'} texts={texts} first={connections.length === 0}
+      <ConnectForm key={form?.replacing ?? 'new'} texts={texts} first={connections.length === 0} alone={alone}
         replacing={connections.find(({ id }) => id === form?.replacing) ?? null}
         onCancel={() => { setForm(null); }}
         onResult={(result) => {
           onChange(result.connections);
-          if (result.ok) setFocused(result.id);
+          if (result.ok) {
+            const { id } = result;
+            const added = result.connections.find((connection) => connection.id === id);
+            setFocused(id);
+            if (added) onAdded?.(added);
+          }
           setForm(null);
         }} />
     );
   }
   return (
     <>
-      <header>
-        <h1>{t.title}</h1>
-        <p className="lead">{t.lead}</p>
-      </header>
       {connections.map((connection) => (
         <ConnectionCard key={connection.id} connection={connection} texts={texts} language={language} focus={connection.id === focused}
           onChange={onChange} onReplace={() => { setForm({ replacing: connection.id }); }} />
       ))}
-      <div className="actions"><button type="button" className="main-button" onClick={() => { setForm({ replacing: null }); }}>{t.add}</button></div>
+      <div className="actions"><button type="button" className="button" onClick={() => { setForm({ replacing: null }); }}>{t.add}</button></div>
     </>
   );
 }
@@ -81,7 +85,7 @@ function ConnectionCard({ connection, texts, language, focus, onChange, onReplac
   return (
     <article className="card" aria-busy={busy}>
       <header className="card-head">
-        <h2 ref={heading} tabIndex={-1}>{connection.name || texts.connect.services[service].name}</h2>
+        <h3 className="card-title" ref={heading} tabIndex={-1}>{connection.name || texts.connect.services[service].name}</h3>
         {!shown && <span className="ready">{t.ready}</span>}
         <p className="hint">{connection.address && `${connection.address}. `}{fill(t.checked, { time })}</p>
       </header>

@@ -1,10 +1,13 @@
 import type { ConnectionResult, ConnectionView, NewConnection, PageName } from './connections';
 import type { Decision, FileChange, OfficeResult, OfficeView, TaskDetails, UndoResult, WorkerDraft } from './office';
+import type { Notifications, Theme } from './settings';
 import type { Language } from './texts';
 
 export interface AppInfo {
   version: string;
   language: Language;
+  theme: Theme;
+  notifications: Notifications;
 }
 
 /** The complete list of what the window may ask the main process to do. Keys go in and never come back. */
@@ -36,15 +39,20 @@ export interface OfficeApi {
   /** With a path it is one file, even when somebody else has changed it later. */
   undoEdits(request: { taskId: string; path: string | null }): Promise<UndoResult>;
   setLimit(limit: number): Promise<void>;
+  setTheme(theme: Theme): Promise<void>;
+  setNotifications(notifications: Notifications): Promise<void>;
 }
 
 /** What the page gets: the methods and a signal that the office has changed. */
 export interface OfficeBridge extends OfficeApi {
   /** Returns a function that stops listening. */
   onOfficeChange(handler: () => void): () => void;
+  /** The person has clicked a message of Windows about this task. */
+  onOpenTask(handler: (taskId: string) => void): () => void;
 }
 
 export const officeChanged = 'office:changed';
+export const openTask = 'office:open-task';
 
 export const channels = {
   getAppInfo: 'app:get-info',
@@ -70,4 +78,6 @@ export const channels = {
   getChanges: 'office:get-changes',
   undoEdits: 'office:undo-edits',
   setLimit: 'office:set-limit',
+  setTheme: 'app:set-theme',
+  setNotifications: 'app:set-notifications',
 } as const satisfies Record<keyof OfficeApi, string>;

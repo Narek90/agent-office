@@ -4,12 +4,12 @@ import { fill, type Texts } from '../shared/texts';
 import { actionWords, Avatar, BackLink, Heading, ProblemLine, reasonWords, StateMark, taskLine, timeOf, whoAndWhere, type ScreenProps } from './parts';
 import { ChangedFiles } from './ChangedFiles';
 import { QuestionCard } from './QuestionCard';
-import { useAction } from './useOffice';
+import { useAction, useDraft } from './useOffice';
 
-export function TaskScreen({ office, texts, language, go, taskId }: ScreenProps & { taskId: string }) {
+export function TaskScreen({ office, texts, language, go, from, taskId }: ScreenProps & { taskId: string }) {
   const t = texts.task;
   const [entries, setEntries] = useState<Entry[]>([]);
-  const [text, setText] = useState('');
+  const [text, setText] = useDraft(`task ${taskId}`);
   const { busy, problem, run } = useAction();
   const task = office.tasks.find(({ id }) => id === taskId);
   const place = task && whoAndWhere(task, office);
@@ -21,7 +21,7 @@ export function TaskScreen({ office, texts, language, go, taskId }: ScreenProps 
     return () => { current = false; };
   }, [taskId, office]);
 
-  if (!task || !place) return <><BackLink texts={texts} go={go} /><Heading title={t.unknown} /></>;
+  if (!task || !place) return <><BackLink texts={texts} go={go} from={from} /><Heading title={t.unknown} /></>;
   const { worker, project } = place;
   const ended = isEnded(task);
   const line = task.reason ? '' : taskLine(task, office, texts);
@@ -32,7 +32,7 @@ export function TaskScreen({ office, texts, language, go, taskId }: ScreenProps 
 
   return (
     <>
-      <BackLink texts={texts} go={go} />
+      <BackLink texts={texts} go={go} from={from} />
       <Heading title={task.title}>
         {!ended && <button type="button" className="button" aria-disabled={busy} onClick={() => { run(() => window.office.stopTask(taskId)); }}>{t.stop}</button>}
       </Heading>

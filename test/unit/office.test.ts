@@ -6,7 +6,7 @@ import type { Connections } from '../../src/core/connections/connections';
 import { Store } from '../../src/core/store';
 import { texts } from '../../src/shared/texts';
 import {
-  connections, data, draft, engine, engines, folder, give, hire, office, ok, onNewEngine, open, quiet, root, saveConnections, session, state, store, task,
+  connections, data, draft, engine, engines, folder, give, hire, news, office, ok, onNewEngine, open, quiet, root, saveConnections, session, state, store, task,
 } from './office-setup';
 
 describe('workers', () => {
@@ -420,6 +420,28 @@ describe('interruptions', () => {
     await closed;
     open();
     expect(task(id)).toMatchObject({ state: 'stopped', reason: 'app-closed' });
+  });
+});
+
+describe('news for the person', () => {
+  it('tells about a question, the end and an error, but not about what the person did', async () => {
+    quiet();
+    const worker = hire();
+    const project = folder('a');
+    const first = give(worker, project, 'раз');
+    await state(first, 'working');
+    engine().ask(session('раз'), 'q1', 'bash', { command: 'npm test' });
+    engine().ask(session('раз'), 'q2', 'bash', { command: 'npm start' });
+    await office.answer(first, 'q1', 'once', '');
+    await office.answer(first, 'q2', 'once', '');
+    engine().finish(session('раз'));
+    const second = give(worker, project, 'два');
+    await state(second, 'working');
+    ok(office.stopTask(second));
+    const third = give(worker, project, 'три');
+    await state(third, 'working');
+    engine().emit({ type: 'engine', state: 'restarting', reason: 'crash' });
+    expect(news).toEqual([['waiting', 'Вера', 'раз'], ['done', 'Вера', 'раз'], ['error', 'Вера', 'три']]);
   });
 });
 

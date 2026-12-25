@@ -21,6 +21,8 @@ export const onNewEngine = (next: typeof prepare): void => { prepare = next; };
 export let store: Store;
 export let connections: Connections;
 export let office: Office;
+/** What the person would be told while they are away. */
+export let news: string[][];
 
 const words = workerWords(texts.ru.worker);
 export const saveConnections = (...models: string[]): void => {
@@ -33,7 +35,7 @@ export const saveConnections = (...models: string[]): void => {
 export const open = (limit = 3): void => {
   store = new Store(join(data, 'office.db'));
   office = new Office({
-    store, connections, limit, copiesFolder: join(data, 'copies'), words: () => words, onChange: () => undefined,
+    store, connections, limit, copiesFolder: join(data, 'copies'), words: () => words, onChange: () => undefined, onNews: (kind, about) => { news.push([kind, about.worker, about.title]); },
     places: { home: homedir(), system: [process.env['SystemRoot'] ?? 'C:\\Windows'], own: [data] },
     createEngine: () => { const engine = new FakeEngine(); prepare(engine); engines.push(engine); return engine; },
   });
@@ -44,6 +46,7 @@ beforeEach(() => {
   data = join(root, 'данные');
   mkdirSync(data);
   engines = [];
+  news = [];
   prepare = () => undefined;
   saveConnections('m', 'm2');
   open();

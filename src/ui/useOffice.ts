@@ -47,3 +47,36 @@ export function useAction(): { busy: boolean; problem: OfficeProblem | null; run
     },
   };
 }
+
+const drafts = new Map<string, string>();
+/** Words that are not sent yet stay when the person looks at another screen and comes back. */
+export function useDraft(name: string): [string, (text: string) => void] {
+  const [text, setText] = useState(drafts.get(name) ?? '');
+  return [text, (next) => {
+    if (next === '') drafts.delete(name);
+    else drafts.set(name, next);
+    setText(next);
+  }];
+}
+
+/**
+ * When the thing under the keyboard disappears (an answered question, a stopped task), the browser forgets
+ * the place. Then the heading of the screen takes it, so the next Tab does not begin from the menu.
+ */
+export function useKeptFocus(): void {
+  useEffect(() => {
+    let last: Element | null = null;
+    const remember = (event: FocusEvent): void => { last = event.target instanceof Element ? event.target : null; };
+    const observer = new MutationObserver(() => {
+      if (!last || last.isConnected || document.activeElement !== document.body) return;
+      last = null;
+      document.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true });
+    });
+    document.addEventListener('focusin', remember);
+    observer.observe(document.body, { childList: true, subtree: true });
+    return () => {
+      document.removeEventListener('focusin', remember);
+      observer.disconnect();
+    };
+  }, []);
+}

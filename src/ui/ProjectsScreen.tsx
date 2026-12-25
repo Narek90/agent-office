@@ -1,9 +1,9 @@
 import { isActive, isEnded } from '../shared/office';
 import { fill } from '../shared/texts';
-import { Avatar, Heading, ProblemLine, StateMark, Sure, taskLine, whoAndWhere, type ScreenProps } from './parts';
+import { Avatar, Heading, ProblemLine, StateMark, StopButton, Sure, taskLine, timeOf, whoAndWhere, type ScreenProps } from './parts';
 import { useAction } from './useOffice';
 
-export function ProjectsScreen({ office, texts, go }: ScreenProps) {
+export function ProjectsScreen({ office, texts, language, go }: ScreenProps) {
   const t = texts.projects;
   const { problem, run } = useAction();
   const projects = office.projects.filter(({ removed }) => !removed);
@@ -20,7 +20,8 @@ export function ProjectsScreen({ office, texts, go }: ScreenProps) {
           const tasks = office.tasks.filter(({ projectId }) => projectId === project.id);
           const active = tasks.filter(isActive);
           const queued = tasks.filter(({ state }) => state === 'queued').reverse();
-          const last = tasks.find(isEnded);
+          const last = tasks.filter(isEnded).sort((a, b) => (b.endedAt ?? '').localeCompare(a.endedAt ?? ''))[0];
+          const lastPlace = last && whoAndWhere(last, office);
           const row = (task: (typeof tasks)[number], withState: boolean) => {
             const place = whoAndWhere(task, office);
             return place && (
@@ -31,6 +32,7 @@ export function ProjectsScreen({ office, texts, go }: ScreenProps) {
                   <button type="button" className="link" onClick={() => { go({ name: 'task', taskId: task.id }); }}>{task.title}</button>
                   <small>{[place.worker.name, taskLine(task, office, texts)].filter(Boolean).join('. ')}</small>
                 </span>
+                <StopButton task={task} texts={texts} onStop={(id) => { run(() => window.office.stopTask(id)); }} />
               </li>
             );
           };
@@ -41,9 +43,10 @@ export function ProjectsScreen({ office, texts, go }: ScreenProps) {
                 <p className="hint path">{project.path}</p>
               </header>
               {active.length > 0 && <ul className="rows">{active.map((task) => row(task, true))}</ul>}
-              {queued.length > 0 && <section><h3>{fill(t.queue, { count: String(queued.length) })}</h3><ul className="rows">{queued.map((task) => row(task, false))}</ul></section>}
+              {queued.length > 0 && <section className="queue"><h3>{fill(t.queue, { count: String(queued.length) })}</h3><p className="hint">{t.queueHint}</p><ul className="rows">{queued.map((task) => row(task, false))}</ul></section>}
               {active.length + queued.length === 0 && (
-                <p>{last ? <>{t.last} <button type="button" className="link" onClick={() => { go({ name: 'task', taskId: last.id }); }}>{last.title}</button></> : t.noTasks}</p>
+                <p>{last ? <>{t.last} <button type="button" className="link" onClick={() => { go({ name: 'task', taskId: last.id }); }}>{last.title}</button><br />
+                  <small className="hint">{[lastPlace?.worker.name, texts.task.states[last.state], timeOf(last.endedAt ?? last.createdAt, language)].filter(Boolean).join(', ')}</small></> : t.noTasks}</p>
               )}
               <div className="actions">
                 {office.workers.some(({ fired }) => !fired) && (

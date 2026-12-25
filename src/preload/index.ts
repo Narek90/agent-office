@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import { channels, officeChanged, type OfficeApi, type OfficeBridge } from '../shared/api';
+import { channels, officeChanged, openTask, type OfficeApi, type OfficeBridge } from '../shared/api';
 
 const call = <Name extends keyof OfficeApi>(name: Name) =>
   (...input: Parameters<OfficeApi[Name]>): ReturnType<OfficeApi[Name]> =>
@@ -30,11 +30,18 @@ const api: OfficeBridge = {
   getChanges: call('getChanges'),
   undoEdits: call('undoEdits'),
   setLimit: call('setLimit'),
+  setTheme: call('setTheme'),
+  setNotifications: call('setNotifications'),
   onOfficeChange: (handler) => {
     // The event object stays here: the page gets only the signal.
     const listener = (): void => { handler(); };
     ipcRenderer.on(officeChanged, listener);
     return () => { ipcRenderer.off(officeChanged, listener); };
+  },
+  onOpenTask: (handler) => {
+    const listener = (_event: unknown, taskId: string): void => { handler(taskId); };
+    ipcRenderer.on(openTask, listener);
+    return () => { ipcRenderer.off(openTask, listener); };
   },
 };
 

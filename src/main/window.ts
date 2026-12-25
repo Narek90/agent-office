@@ -6,7 +6,10 @@ export interface OfficeWindow {
   load(): void;
   show(): void;
   /** Tells the page that something has changed; the page then asks for it. */
-  signal(channel: string): void;
+  signal(channel: string, detail?: string): void;
+  /** The person has the window in front of them. */
+  isWatched(): boolean;
+  onWatched(handler: () => void): void;
   chooseFolder(title: string): Promise<string | null>;
   /** After this call closing the window really closes it instead of hiding it. */
   allowClose(): void;
@@ -56,7 +59,9 @@ export function createWindow(icon: string): OfficeWindow {
       });
     },
     show,
-    signal: (channel) => { if (!window.isDestroyed()) window.webContents.send(channel); },
+    signal: (channel, detail) => { if (!window.isDestroyed()) window.webContents.send(channel, detail); },
+    isWatched: () => !window.isDestroyed() && window.isFocused(),
+    onWatched: (handler) => { window.on('focus', handler); },
     chooseFolder: async (title) => {
       const { canceled, filePaths } = await dialog.showOpenDialog(window, { title, properties: ['openDirectory', 'createDirectory'] });
       return canceled ? null : filePaths[0] ?? null;

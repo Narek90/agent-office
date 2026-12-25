@@ -6,6 +6,7 @@ import {
   type Decision, type Entry, type FileChange, type OfficeProblem, type OfficeResult, type OfficeView, type Project, type Reason,
   type TaskDetails, type TaskState, type TaskView, type UndoResult, type Wait, type Worker, type WorkerDraft,
 } from '../shared/office';
+import type { NewsKind } from '../shared/settings';
 import type { Connections } from './connections/connections';
 import { EngineRoom, type EngineSettings } from './engine-room';
 import { copyBeforeEdit, exists, printOf } from './file-copies';
@@ -45,6 +46,8 @@ export interface OfficeOptions {
   limit: number;
   words: () => WorkerWords;
   onChange: () => void;
+  /** Something that the person may want to know while they are away. */
+  onNews: (kind: NewsKind, task: { id: string; title: string; worker: string }) => void;
 }
 
 /** A task that the engine works on now. It holds its folder until the engine has really let it go. */
@@ -690,6 +693,10 @@ export class Office {
     Object.assign(task, { state, reason, detail, ...(isEnded({ state }) ? { endedAt: now() } : {}) });
     this.save(task);
     this.changed();
+    const kind = state === 'stopped' && reason === 'engine-crashed' ? 'error' : state;
+    if (kind === 'waiting' || kind === 'done' || kind === 'error') {
+      this.options.onNews(kind, { id: task.id, title: task.title, worker: this.workerOf(task.workerId).name });
+    }
   }
 
   /** Work goes on when the disk is full; new tasks are refused then, see attempt(). */

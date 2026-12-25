@@ -2,6 +2,7 @@ import { mkdtempSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Store } from '../../src/core/store';
 import { _electron, test as base, type ElectronApplication, type Page } from '@playwright/test';
 
 export interface Office { app: ElectronApplication; page: Page }
@@ -20,11 +21,25 @@ export const test = base.extend<{ data: string; launch: (extra?: Record<string, 
     await use(async (extra = {}) => {
       const app = await _electron.launch({ args: ['.'], env: { ...environment(data), ...extra } });
       started.push(app);
+      // Tests must not send messages to the real screen. They are collected here instead.
+      await app.evaluate(({ Notification }) => {
+        const shown: Electron.Notification[] = [];
+        (globalThis as unknown as { shown: Electron.Notification[] }).shown = shown;
+        Notification.prototype.show = function show(this: Electron.Notification) { shown.push(this); };
+        Notification.prototype.close = function close(this: Electron.Notification) { shown.splice(shown.indexOf(this), 1); };
+      });
       return { app, page: await app.firstWindow() };
     });
     for (const app of started) await app.close().catch(() => undefined);
   },
 });
+
+/** Somebody worked here before, so the program opens the office and not the first start. */
+export function seed(data: string): void {
+  const store = new Store(join(data, 'office.db'));
+  store.saveWorker({ id: 'old', name: 'Сеня', role: 'writer', instruction: '', connectionId: '', modelId: '', mode: 'look', fired: true });
+  store.close();
+}
 
 /** Skips the start animation, unless it is already over. */
 export async function enter(page: Page): Promise<void> {

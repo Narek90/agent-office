@@ -40,6 +40,7 @@ export function open(): void {
     connections: new Connections({ file: join(root, 'connections.json'), vault: { available: () => Promise.resolve(true), encrypt: (x) => Promise.resolve(x), decrypt: (x) => Promise.resolve(x) } }),
     createEngine: (settings) => engine = new OpenCodeEngine({ ...settings, program, dataFolder: join(data, 'engine'), restartPolicy: new RestartPolicy([100, 100]) }),
     places: { home: homedir(), system: [], own: [data] },
+    onNews: () => undefined,
     onChange: () => { most = Math.max(most, office.view().tasks.filter(({ state }) => state === 'working' || state === 'waiting').length); },
   });
 }

@@ -3,6 +3,7 @@ import { isUiAddress } from '../core/ui-files';
 import { channels, type AppInfo } from '../shared/api';
 import { isPageName, services, type ConnectionResult, type ConnectionView, type NewConnection, type PageName, type Service } from '../shared/connections';
 import { decisions, isLimit, modes, roles, type Decision, type FileChange, type Mode, type OfficeResult, type OfficeView, type Role, type TaskDetails, type UndoResult, type WorkerDraft } from '../shared/office';
+import { isTheme, newsKinds, readNotifications, type Notifications, type Theme } from '../shared/settings';
 import { isLanguage, type Language } from '../shared/texts';
 
 export interface IpcHandlers {
@@ -29,6 +30,8 @@ export interface IpcHandlers {
   getChanges(taskId: string): FileChange[];
   undoEdits(taskId: string, path: string | null): UndoResult;
   setLimit(limit: number): void;
+  setTheme(theme: Theme): void;
+  setNotifications(notifications: Notifications): void;
 }
 
 /** Registers the allowed methods. Each one checks who is asking and what was sent. */
@@ -93,6 +96,15 @@ export function registerIpc(handlers: IpcHandlers): void {
   handle(channels.setLimit, (limit) => {
     if (!isLimit(limit)) throw new Error('Wrong limit');
     handlers.setLimit(limit);
+  });
+  handle(channels.setTheme, (theme) => {
+    if (!isTheme(theme)) throw new Error('Unknown theme');
+    handlers.setTheme(theme);
+  });
+  handle(channels.setNotifications, (request) => {
+    const wanted = fields(request);
+    if (newsKinds.some((kind) => typeof wanted[kind] !== 'boolean')) throw new Error('Wrong request');
+    handlers.setNotifications(readNotifications(wanted));
   });
 }
 

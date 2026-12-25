@@ -9,13 +9,15 @@ interface ConnectFormProps {
   replacing: ConnectionView | null;
   /** Nothing is connected yet, so there is nowhere to go back to. */
   first: boolean;
+  /** The form is the whole screen, so its title is the main one. */
+  alone: boolean;
   onResult: (result: ConnectionResult) => void;
   onCancel: () => void;
 }
 
 const addressProblems: readonly Problem[] = ['address-format', 'address-insecure', 'address-wrong'];
 
-export function ConnectForm({ texts, replacing, first, onResult, onCancel }: ConnectFormProps) {
+export function ConnectForm({ texts, replacing, first, alone, onResult, onCancel }: ConnectFormProps) {
   const t = texts.connect;
   const [service, setService] = useState<Service>(replacing?.service ?? 'anthropic');
   const [key, setKey] = useState('');
@@ -64,6 +66,7 @@ export function ConnectForm({ texts, replacing, first, onResult, onCancel }: Con
     });
   };
 
+  const Title = alone ? 'h1' : 'h3';
   const wrongKey = problem?.startsWith('key-') ?? false;
   const wrongAddress = problem !== null && addressProblems.includes(problem);
   const wrongModel = problem === 'model-needed' || problem === 'model-wrong';
@@ -78,7 +81,7 @@ export function ConnectForm({ texts, replacing, first, onResult, onCancel }: Con
   return (
     <form ref={form} className="connect" noValidate onSubmit={(event) => { event.preventDefault(); submit(); }}>
       <header>
-        <h1 ref={title} tabIndex={-1}>{replacing ? fill(t.replaceTitle, { name: replacing.name || t.services[service].name }) : first ? t.title : t.addTitle}</h1>
+        <Title className={alone ? undefined : 'card-title'} ref={title} tabIndex={-1}>{replacing ? fill(t.replaceTitle, { name: replacing.name || t.services[service].name }) : first ? t.title : t.addTitle}</Title>
         <p className="lead">{replacing ? t.replaceLead : t.lead}</p>
       </header>
       {!replacing && (

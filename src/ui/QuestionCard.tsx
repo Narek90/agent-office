@@ -3,6 +3,7 @@ import type { Decision, Question, TaskView } from '../shared/office';
 import { fill, type Texts } from '../shared/texts';
 import { Icon } from './Icon';
 import { Avatar, whoAndWhere, type Page, type ScreenProps } from './parts';
+import { useDraft } from './useOffice';
 
 interface QuestionCardProps extends Pick<ScreenProps, 'office' | 'texts'> {
   task: TaskView;
@@ -13,7 +14,7 @@ interface QuestionCardProps extends Pick<ScreenProps, 'office' | 'texts'> {
 
 export function QuestionCard({ task, question, office, texts, go }: QuestionCardProps) {
   const t = texts.questions;
-  const [instead, setInstead] = useState('');
+  const [instead, setInstead] = useDraft(`question ${question.id}`);
   const [busy, setBusy] = useState(false);
   const [late, setLate] = useState(false);
   const [open, setOpen] = useState(false);
@@ -27,7 +28,10 @@ export function QuestionCard({ task, question, office, texts, go }: QuestionCard
     setBusy(true);
     // After an accepted answer the card disappears together with the question.
     window.office.answerQuestion({ taskId: task.id, questionId: question.id, decision, text: instead }).then(
-      (accepted) => { if (!accepted) { setBusy(false); setLate(true); } },
+      (accepted) => {
+        if (accepted) setInstead('');
+        else { setBusy(false); setLate(true); }
+      },
       () => { setBusy(false); setLate(true); },
     );
   };

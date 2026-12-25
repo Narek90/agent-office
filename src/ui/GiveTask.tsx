@@ -2,17 +2,17 @@ import { useState } from 'react';
 import { isEnded } from '../shared/office';
 import { fill } from '../shared/texts';
 import { Avatar, BackLink, Heading, ProblemLine, type ScreenProps } from './parts';
-import { useAction } from './useOffice';
+import { useAction, useDraft } from './useOffice';
 
 interface GiveTaskProps extends ScreenProps { workerId: string | null; projectId: string | null }
 
-export function GiveTask({ office, texts, go, workerId, projectId }: GiveTaskProps) {
+export function GiveTask({ office, texts, go, from, workerId, projectId }: GiveTaskProps) {
   const t = texts.give;
   const workers = office.workers.filter(({ fired }) => !fired);
   const projects = office.projects.filter(({ removed }) => !removed);
   const [chosenWorker, setWorker] = useState(workerId ?? workers[0]?.id ?? '');
   const [chosen, setChosen] = useState<string[]>(projectId ? [projectId] : projects.length === 1 ? projects.map(({ id }) => id) : []);
-  const [text, setText] = useState('');
+  const [text, setText] = useDraft('give');
   const { busy, problem, run } = useAction();
   const adding = useAction();
   const open = office.tasks.filter((task) => !isEnded(task));
@@ -27,9 +27,9 @@ export function GiveTask({ office, texts, go, workerId, projectId }: GiveTaskPro
   return (
     <form className="form" noValidate onSubmit={(event) => {
       event.preventDefault();
-      run(() => window.office.giveTask({ workerId: chosenWorker, projectIds, text }), () => { go({ name: 'office' }); });
+      run(() => window.office.giveTask({ workerId: chosenWorker, projectIds, text }), () => { setText(''); go({ name: 'office' }); });
     }}>
-      <BackLink texts={texts} go={go} />
+      <BackLink texts={texts} go={go} from={from} />
       <Heading title={t.title} />
       <div className="with-side">
         <div className="fields">
