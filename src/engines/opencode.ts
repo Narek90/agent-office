@@ -3,10 +3,10 @@ import type { ChildProcess } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import type { Engine, EngineEvent, EngineMessage } from './engine';
+import { SessionLostError, type Engine, type EngineEvent, type EngineMessage } from './engine';
 import { endLeftoverEngine, forgetEngine, freePort, killTree, startEngineProcess, waitForExit } from './engine-process';
 import { assertSafeFolder, realFolder } from './folder-guard';
-import { OpenCodeClient } from './opencode-client';
+import { EngineRequestError, OpenCodeClient } from './opencode-client';
 import { engineConfig, engineEnvironment, engineModels, enginePlugin, type EngineConnection } from './opencode-config';
 import { EventTranslator, readPermission } from './opencode-events';
 import { RestartPolicy } from './restart-policy';
@@ -292,8 +292,11 @@ export class OpenCodeEngine implements Engine {
     const known = this.folders.get(sessionId);
     if (known !== undefined) return known;
     // A session from before a restart of the program.
-    const session = await this.client().request('GET', sessionPath(sessionId)) as { directory?: unknown } | null;
-    if (typeof session?.directory !== 'string') throw new Error('The engine does not know this session');
+    const session = await this.client().request('GET', sessionPath(sessionId)).catch((error: unknown) => {
+      if (error instanceof EngineRequestError && error.statusCode === 404) throw new SessionLostError(error.message);
+      throw error;
+    }) as { directory?: unknown } | null;
+    if (typeof session?.directory !== 'string') throw new SessionLostError('The engine does not know this session');
     this.folders.set(sessionId, session.directory);
     return session.directory;
   }

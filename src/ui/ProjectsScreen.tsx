@@ -1,0 +1,60 @@
+import { isActive, isEnded } from '../shared/office';
+import { fill } from '../shared/texts';
+import { Avatar, Heading, ProblemLine, StateMark, Sure, taskLine, whoAndWhere, type ScreenProps } from './parts';
+import { useAction } from './useOffice';
+
+export function ProjectsScreen({ office, texts, go }: ScreenProps) {
+  const t = texts.projects;
+  const { problem, run } = useAction();
+  const projects = office.projects.filter(({ removed }) => !removed);
+  const add = <button type="button" className="main-button" onClick={() => { run(() => window.office.addProject()); }}>{t.add}</button>;
+  return (
+    <>
+      <Heading title={t.title} lead={t.lead}>{projects.length > 0 && add}</Heading>
+      <ProblemLine problem={problem} texts={texts} />
+      {projects.length === 0 && (
+        <section className="card empty"><h2>{t.empty.title}</h2><p>{t.empty.text}</p><div className="actions">{add}</div></section>
+      )}
+      <div className="projects">
+        {projects.map((project) => {
+          const tasks = office.tasks.filter(({ projectId }) => projectId === project.id);
+          const active = tasks.filter(isActive);
+          const queued = tasks.filter(({ state }) => state === 'queued').reverse();
+          const last = tasks.find(isEnded);
+          const row = (task: (typeof tasks)[number], withState: boolean) => {
+            const place = whoAndWhere(task, office);
+            return place && (
+              <li key={task.id}>
+                <Avatar worker={place.worker} workers={office.workers} />
+                <span>
+                  {withState && <StateMark state={task.state} texts={texts} />}
+                  <button type="button" className="link" onClick={() => { go({ name: 'task', taskId: task.id }); }}>{task.title}</button>
+                  <small>{[place.worker.name, taskLine(task, office, texts)].filter(Boolean).join('. ')}</small>
+                </span>
+              </li>
+            );
+          };
+          return (
+            <article key={project.id} className="card" aria-label={project.name}>
+              <header>
+                <h2>{project.name}</h2>
+                <p className="hint path">{project.path}</p>
+              </header>
+              {active.length > 0 && <ul className="rows">{active.map((task) => row(task, true))}</ul>}
+              {queued.length > 0 && <section><h3>{fill(t.queue, { count: String(queued.length) })}</h3><ul className="rows">{queued.map((task) => row(task, false))}</ul></section>}
+              {active.length + queued.length === 0 && (
+                <p>{last ? <>{t.last} <button type="button" className="link" onClick={() => { go({ name: 'task', taskId: last.id }); }}>{last.title}</button></> : t.noTasks}</p>
+              )}
+              <div className="actions">
+                {office.workers.some(({ fired }) => !fired) && (
+                  <button type="button" className="button" onClick={() => { go({ name: 'give', workerId: null, projectId: project.id }); }}>{texts.office.give}</button>
+                )}
+                <Sure label={t.remove} question={t.removeSure} yes={t.removeYes} texts={texts} onYes={() => { run(() => window.office.removeProject(project.id)); }} />
+              </div>
+            </article>
+          );
+        })}
+      </div>
+    </>
+  );
+}

@@ -1,5 +1,6 @@
 import http, { type IncomingHttpHeaders } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { FakeModel } from './fake-model';
 
 export const goodKey = 'sk-good-key-ONLY-FOR-TESTS-81b2c4';
 
@@ -20,12 +21,18 @@ export class FakeServices {
   /** Replaces the answer for an address that ends like this. */
   readonly answers = new Map<string, Reply>();
   delay = 0;
+  /** Answers the engine when a worker talks to Anthropic. */
+  readonly model = new FakeModel('anthropic');
   private readonly server = http.createServer((request, response) => {
     const chunks: Buffer[] = [];
     request.on('data', (chunk: Buffer) => chunks.push(chunk));
     request.on('end', () => {
       const path = (request.url ?? '').split('?')[0] ?? '';
       const call = { method: request.method ?? '', path, headers: request.headers, body: JSON.parse(Buffer.concat(chunks).toString() || '{}') as Record<string, unknown> };
+      if (path === '/anthropic/v1/messages' && call.body['stream'] === true) {
+        this.model.respond(call, response);
+        return;
+      }
       this.calls.push(call);
       const [status, body] = [...this.answers].find(([end]) => path.endsWith(end))?.[1] ?? this.answer(call);
       setTimeout(() => { response.writeHead(status, { 'content-type': 'application/json', connection: 'close' }).end(typeof body === 'string' ? body : JSON.stringify(body)); }, this.delay);

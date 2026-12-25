@@ -1,4 +1,5 @@
 import type { ConnectionResult, ConnectionView, NewConnection, PageName } from './connections';
+import type { OfficeResult, OfficeView, TaskDetails, WorkerDraft } from './office';
 import type { Language } from './texts';
 
 export interface AppInfo {
@@ -17,7 +18,30 @@ export interface OfficeApi {
   removeConnection(id: string): Promise<ConnectionResult>;
   /** Opens one of the known pages in the browser. */
   openPage(page: PageName): Promise<void>;
+  getOffice(): Promise<OfficeView>;
+  getTask(id: string): Promise<TaskDetails | null>;
+  saveWorker(draft: WorkerDraft): Promise<OfficeResult>;
+  fireWorker(id: string): Promise<OfficeResult>;
+  returnWorker(id: string): Promise<OfficeResult>;
+  /** The person chooses the folder in a window of Windows, so the page cannot name one. Null when they changed their mind. */
+  addProject(): Promise<OfficeResult | null>;
+  removeProject(id: string): Promise<OfficeResult>;
+  giveTask(request: { workerId: string; projectIds: string[]; text: string }): Promise<OfficeResult>;
+  continueTask(request: { id: string; text: string }): Promise<OfficeResult>;
+  continueInterrupted(): Promise<OfficeResult>;
+  stopTask(id: string): Promise<OfficeResult>;
+  /** False when the question is no longer waiting. */
+  answerQuestion(request: { taskId: string; questionId: string; yes: boolean; text: string }): Promise<boolean>;
+  setLimit(limit: number): Promise<void>;
 }
+
+/** What the page gets: the methods and a signal that the office has changed. */
+export interface OfficeBridge extends OfficeApi {
+  /** Returns a function that stops listening. */
+  onOfficeChange(handler: () => void): () => void;
+}
+
+export const officeChanged = 'office:changed';
 
 export const channels = {
   getAppInfo: 'app:get-info',
@@ -28,4 +52,17 @@ export const channels = {
   checkConnection: 'connections:check',
   removeConnection: 'connections:remove',
   openPage: 'app:open-page',
+  getOffice: 'office:get',
+  getTask: 'office:get-task',
+  saveWorker: 'office:save-worker',
+  fireWorker: 'office:fire-worker',
+  returnWorker: 'office:return-worker',
+  addProject: 'office:add-project',
+  removeProject: 'office:remove-project',
+  giveTask: 'office:give-task',
+  continueTask: 'office:continue-task',
+  continueInterrupted: 'office:continue-interrupted',
+  stopTask: 'office:stop-task',
+  answerQuestion: 'office:answer-question',
+  setLimit: 'office:set-limit',
 } as const satisfies Record<keyof OfficeApi, string>;

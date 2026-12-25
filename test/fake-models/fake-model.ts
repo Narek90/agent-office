@@ -16,21 +16,28 @@ export class FakeModel {
   readonly requests: FakeRequest[] = [];
   closedEarly = 0;
   usage: FakeUsage = { input: 100, output: 20, cacheRead: 0, cacheWrite: 0 };
+  /** Chooses the answer by the request, for several tasks at once; null means the next step of the script. */
+  choose: (request: FakeRequest) => FakeStep | null = () => null;
   private steps: FakeStep[] = [];
   private readonly server = http.createServer((request, response) => {
     const chunks: Buffer[] = [];
     request.on('data', (chunk: Buffer) => chunks.push(chunk));
     request.on('end', () => {
-      this.requests.push({
+      this.respond({
         path: request.url ?? '', headers: request.headers,
         body: JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}') as Record<string, unknown>,
-      });
-      response.on('close', () => { if (!response.writableFinished) this.closedEarly++; });
-      void this.answer(response, this.steps.shift() ?? { text: 'Готово.' });
+      }, response);
     });
   });
 
   constructor(readonly format: 'anthropic' | 'openai') {}
+
+  /** Also for a server that has other addresses too. */
+  respond(request: FakeRequest, response: ServerResponse): void {
+    this.requests.push(request);
+    response.on('close', () => { if (!response.writableFinished) this.closedEarly++; });
+    void this.answer(response, this.choose(request) ?? this.steps.shift() ?? { text: 'Готово.' });
+  }
 
   play(...steps: FakeStep[]): void {
     this.steps = steps;

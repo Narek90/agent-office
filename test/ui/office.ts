@@ -26,6 +26,11 @@ export const test = base.extend<{ data: string; launch: (extra?: Record<string, 
   },
 });
 
+/** Skips the start animation, unless it is already over. */
+export async function enter(page: Page): Promise<void> {
+  await page.getByRole('button', { name: /^(Пропустить заставку|Skip intro)$/ }).click({ timeout: 3_000 }).catch(() => undefined);
+}
+
 export function environment(data: string): Record<string, string> {
   const copy: Record<string, string> = {};
   for (const [name, value] of Object.entries(process.env)) if (value !== undefined) copy[name] = value;

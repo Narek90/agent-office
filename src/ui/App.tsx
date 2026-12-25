@@ -1,14 +1,19 @@
 import { useEffect, useState } from 'react';
 import type { AppInfo } from '../shared/api';
 import type { ConnectionView } from '../shared/connections';
+import type { OfficeView } from '../shared/office';
 import { texts, type Language } from '../shared/texts';
 import { Home } from './Home';
 import { StartScreen } from './StartScreen';
+import { useOffice } from './useOffice';
 
-export function App({ info, connections }: { info: AppInfo; connections: ConnectionView[] }) {
+interface AppProps { info: AppInfo; connections: ConnectionView[]; office: OfficeView }
+
+export function App({ info, connections, office: atStart }: AppProps) {
   const [starting, setStarting] = useState(true);
   const [language, setLanguage] = useState(info.language);
   const [saveFailed, setSaveFailed] = useState(false);
+  const office = useOffice(atStart);
   const t = texts[language];
 
   useEffect(() => {
@@ -26,6 +31,6 @@ export function App({ info, connections }: { info: AppInfo; connections: Connect
 
   if (starting) return <StartScreen texts={t} onDone={() => { setStarting(false); }} />;
   return (
-    <Home connections={connections} texts={t} version={info.version} language={language} saveFailed={saveFailed} onLanguage={changeLanguage} />
+    <Home connections={connections} office={office} texts={t} version={info.version} language={language} saveFailed={saveFailed} onLanguage={changeLanguage} />
   );
 }

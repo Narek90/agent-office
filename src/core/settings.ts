@@ -1,21 +1,28 @@
 import { readFileSync } from 'node:fs';
+import { DEFAULT_LIMIT, isLimit } from '../shared/office';
 import { isLanguage, type Language } from '../shared/texts';
 import { writeJson } from './files';
 
 export interface Settings {
   language: Language;
+  /** How many tasks may run at once. */
+  limit: number;
 }
 
 /** Reads settings; a missing or damaged file means defaults, never a crash. */
-export function readSettings(file: string, defaults: Settings): Settings {
+export function readSettings(file: string, language: Language): Settings {
+  const defaults: Settings = { language, limit: DEFAULT_LIMIT };
   let raw: unknown;
   try {
     raw = JSON.parse(readFileSync(file, 'utf8'));
   } catch {
-    return { ...defaults };
+    return defaults;
   }
   const saved = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {};
-  return { language: isLanguage(saved['language']) ? saved['language'] : defaults.language };
+  return {
+    language: isLanguage(saved['language']) ? saved['language'] : defaults.language,
+    limit: isLimit(saved['limit']) ? saved['limit'] : defaults.limit,
+  };
 }
 
 export function writeSettings(file: string, settings: Settings): void {

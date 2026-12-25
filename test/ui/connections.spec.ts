@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, type Page } from '@playwright/test';
 import { FakeServices, goodKey } from '../fake-models/fake-services';
-import { test as base, type Office } from './office';
+import { enter, test as base, type Office } from './office';
 
 // The real window and the real encryption of Windows, but no internet: all services are fake.
 const test = base.extend<{ fake: FakeServices; open: (language?: 'ru' | 'en') => Promise<Office> }>({
@@ -17,7 +17,7 @@ const test = base.extend<{ fake: FakeServices; open: (language?: 'ru' | 'en') =>
     await use(async (language = 'ru') => {
       writeFileSync(join(data, 'settings.json'), JSON.stringify({ language }));
       const office = await launch({ AGENT_OFFICE_TEST_SERVICES: JSON.stringify(fake.addresses) });
-      await office.page.getByRole('button').click();
+      await enter(office.page);
       return office;
     });
   },
@@ -51,6 +51,7 @@ test('a beginner connects a model in three steps, and the key stays secret', asy
 
   // After a restart the key can still be decrypted and works.
   const again = await open();
+  await again.page.getByRole('button', { name: 'Настройки' }).click();
   await again.page.getByRole('button', { name: 'Проверить снова' }).click();
   await expect(again.page.getByText('Подключено', { exact: true })).toBeVisible();
   await expect(again.page.getByRole('alert')).toHaveCount(0);

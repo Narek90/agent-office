@@ -1,10 +1,13 @@
 import { join } from 'node:path';
-import { BrowserWindow } from 'electron';
+import { BrowserWindow, dialog } from 'electron';
 import { UI_ORIGIN } from '../core/ui-files';
 
 export interface OfficeWindow {
   load(): void;
   show(): void;
+  /** Tells the page that something has changed; the page then asks for it. */
+  signal(channel: string): void;
+  chooseFolder(title: string): Promise<string | null>;
   /** After this call closing the window really closes it instead of hiding it. */
   allowClose(): void;
 }
@@ -53,6 +56,11 @@ export function createWindow(icon: string): OfficeWindow {
       });
     },
     show,
+    signal: (channel) => { if (!window.isDestroyed()) window.webContents.send(channel); },
+    chooseFolder: async (title) => {
+      const { canceled, filePaths } = await dialog.showOpenDialog(window, { title, properties: ['openDirectory', 'createDirectory'] });
+      return canceled ? null : filePaths[0] ?? null;
+    },
     allowClose: () => { closing = true; },
   };
 }

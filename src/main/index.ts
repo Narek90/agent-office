@@ -1,17 +1,22 @@
 import { join } from 'node:path';
-import { app, Menu, shell } from 'electron';
+import { app, dialog, Menu, shell } from 'electron';
 import { Connections } from '../core/connections/connections';
 import { testServices } from '../core/connections/test-services';
 import { chooseDataFolder } from '../core/data-folder';
-import { readSettings, writeSettings } from '../core/settings';
-import { pages } from '../shared/connections';
-import { languageForLocale } from '../shared/texts';
+import { Office } from '../core/office';
+import { readSettings, writeSettings, type Settings } from '../core/settings';
+import { Store } from '../core/store';
+import { OpenCodeEngine } from '../engines/opencode';
+import { officeChanged } from '../shared/api';
+import { pages, type ConnectionResult } from '../shared/connections';
+import { languageForLocale, texts } from '../shared/texts';
 import { registerIpc } from './ipc';
 import { keyVault } from './key-vault';
 import { hardenSessions, hardenWebContents } from './security';
 import { createTray, type OfficeTray } from './tray';
 import { registerUiScheme, serveUi } from './ui-protocol';
 import { createWindow, type OfficeWindow } from './window';
+import { workerWords } from './worker-words';
 
 const dataFolder = chooseDataFolder(app.isPackaged, app.getPath('appData'), process.env['AGENT_OFFICE_DATA_DIR']);
 if (dataFolder) app.setPath('userData', dataFolder);
@@ -23,13 +28,25 @@ hardenWebContents();
 
 let window: OfficeWindow | undefined;
 let tray: OfficeTray | undefined;
+let office: Office | undefined;
+let officeClosed = false;
 
 // The lock belongs to the data folder, so it is taken after the folder is chosen.
 if (app.requestSingleInstanceLock()) {
   app.on('second-instance', () => window?.show());
   app.on('before-quit', () => window?.allowClose());
-  app.on('will-quit', () => tray?.destroy());
-  app.whenReady().then(start, fail);
+  app.on('will-quit', (event) => {
+    if (!office || officeClosed) {
+      tray?.destroy();
+      return;
+    }
+    // The engine must not stay behind, and unfinished tasks must be saved.
+    event.preventDefault();
+    office.close().catch((error: unknown) => { console.error('The office did not close properly:', error); })
+      // Not at once: Electron ignores a new quit until this event is over.
+      .finally(() => { officeClosed = true; setImmediate(() => { app.quit(); }); });
+  });
+  app.whenReady().then(start).catch(fail);
 } else {
   app.quit();
 }
@@ -39,11 +56,16 @@ function start(): void {
   hardenSessions();
   serveUi(join(__dirname, '../renderer'));
 
-  const file = join(app.getPath('userData'), 'settings.json');
-  let settings = readSettings(file, { language: languageForLocale(app.getLocale()) });
+  const data = app.getPath('userData');
+  const file = join(data, 'settings.json');
+  let settings = readSettings(file, languageForLocale(app.getLocale()));
+  const change = (changes: Partial<Settings>): void => {
+    settings = { ...settings, ...changes };
+    writeSettings(file, settings);
+  };
 
   const connections = new Connections({
-    file: join(app.getPath('userData'), 'connections.json'), vault: keyVault,
+    file: join(data, 'connections.json'), vault: keyVault,
     addresses: testServices(app.isPackaged, process.env['AGENT_OFFICE_TEST_SERVICES']),
   });
 
@@ -56,25 +78,62 @@ function start(): void {
   });
   tray = officeTray;
 
+  const engineFolder = join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'engine');
+  const openOffice = new Office({
+    store: new Store(join(data, 'office.db')), connections, limit: settings.limit, copiesFolder: join(data, 'copies'),
+    createEngine: (engine) => new OpenCodeEngine({ ...engine, program: join(engineFolder, 'opencode.exe'), dataFolder: join(data, 'engine') }),
+    places: {
+      home: app.getPath('home'), own: [data],
+      system: ['SystemRoot', 'ProgramFiles', 'ProgramFiles(x86)', 'ProgramData'].flatMap((name) => process.env[name] ?? []),
+    },
+    words: () => workerWords(texts[settings.language].worker),
+    onChange: () => { officeWindow.signal(officeChanged); },
+  });
+  office = openOffice;
+
   registerIpc({
     getAppInfo: () => ({ version: app.getVersion(), language: settings.language }),
     setLanguage: (language) => {
-      settings = { ...settings, language };
       officeTray.setLanguage(language);
-      writeSettings(file, settings);
+      change({ language });
     },
     listConnections: () => connections.list(),
-    addConnection: (request) => connections.add(request),
-    replaceKey: (id, key) => connections.replaceKey(id, key),
-    checkConnection: (id) => connections.check(id),
-    removeConnection: (id) => connections.remove(id),
+    addConnection: async (request) => refreshed(await connections.add(request)),
+    replaceKey: async (id, key) => refreshed(await connections.replaceKey(id, key)),
+    checkConnection: async (id) => refreshed(await connections.check(id)),
+    removeConnection: (id) => refreshed(connections.remove(id)),
     openPage: (page) => shell.openExternal(pages[page]),
+    getOffice: () => openOffice.view(),
+    getTask: (id) => openOffice.details(id),
+    saveWorker: (draft) => openOffice.saveWorker(draft),
+    fireWorker: (id) => openOffice.fireWorker(id),
+    returnWorker: (id) => openOffice.returnWorker(id),
+    addProject: async () => {
+      const folder = await officeWindow.chooseFolder(texts[settings.language].projects.choose);
+      return folder === null ? null : openOffice.addProject(folder);
+    },
+    removeProject: (id) => openOffice.removeProject(id),
+    giveTask: (request) => openOffice.giveTask(request),
+    continueTask: (id, text) => openOffice.continueTask(id, text),
+    continueInterrupted: () => openOffice.continueInterrupted(),
+    stopTask: (id) => openOffice.stopTask(id),
+    answerQuestion: (taskId, questionId, yes, text) => openOffice.answer(taskId, questionId, yes, text),
+    setLimit: (limit) => {
+      change({ limit });
+      openOffice.setLimit(limit);
+    },
   });
+
+  function refreshed(result: ConnectionResult): ConnectionResult {
+    openOffice.refresh();
+    return result;
+  }
 
   officeWindow.load();
 }
 
 function fail(error: unknown): void {
   console.error('The app could not start:', error);
+  dialog.showErrorBox(texts[languageForLocale(app.getLocale())].appName, texts[languageForLocale(app.getLocale())].startFailed);
   app.exit(1);
 }

@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, type ElectronApplication } from '@playwright/test';
-import { environment, test } from './office';
+import { enter, environment, test } from './office';
 
 const save = (data: string, language: string): void => { writeFileSync(join(data, 'settings.json'), JSON.stringify({ language })); };
 const visible = (app: ElectronApplication): Promise<boolean> =>
@@ -25,7 +25,7 @@ test('any key skips the start animation', async ({ launch, data }) => {
 test('changes the language and remembers it after a restart', async ({ launch, data }) => {
   save(data, 'ru');
   const first = await launch();
-  await first.page.getByRole('button').click();
+  await enter(first.page);
   await first.page.getByRole('radio', { name: 'English' }).check();
   await expect(first.page.getByRole('heading', { name: 'Connect a model' })).toBeVisible();
   await expect(first.page.locator('html')).toHaveAttribute('lang', 'en');
@@ -49,7 +49,9 @@ test('the window is isolated from the system', async ({ launch }) => {
     const scope = globalThis as unknown as Record<string, unknown>;
     return { require: typeof scope['require'], process: typeof scope['process'], methods: Object.keys(scope['office'] as object).sort() };
   })).toEqual({ require: 'undefined', process: 'undefined', methods: [
-    'addConnection', 'checkConnection', 'getAppInfo', 'listConnections', 'openPage', 'removeConnection', 'replaceKey', 'setLanguage',
+    'addConnection', 'addProject', 'answerQuestion', 'checkConnection', 'continueInterrupted', 'continueTask', 'fireWorker', 'getAppInfo', 'getOffice', 'getTask',
+    'giveTask', 'listConnections', 'onOfficeChange', 'openPage', 'removeConnection', 'removeProject', 'replaceKey', 'returnWorker', 'saveWorker', 'setLanguage',
+    'setLimit', 'stopTask',
   ] });
 
   expect(await page.evaluate(() => {
@@ -97,7 +99,7 @@ test('closing hides the window; a second start shows it again instead of opening
 test('fits the smallest window in both languages', async ({ launch }) => {
   const { app, page } = await launch();
   await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0]?.setSize(400, 300); });
-  await page.getByRole('button').click();
+  await enter(page);
   for (const name of ['Русский', 'English']) {
     await page.getByRole('radio', { name }).check();
     const { width, overflow } = await page.evaluate(() => {

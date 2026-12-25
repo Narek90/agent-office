@@ -6,14 +6,14 @@ import { Models } from './Models';
 import { ProblemNote } from './ProblemNote';
 
 interface ConnectionsProps {
-  initial: ConnectionView[];
+  connections: ConnectionView[];
+  onChange: (connections: ConnectionView[]) => void;
   texts: Texts;
   language: Language;
 }
 
-export function Connections({ initial, texts, language }: ConnectionsProps) {
+export function Connections({ connections, onChange, texts, language }: ConnectionsProps) {
   const t = texts.connections;
-  const [connections, setConnections] = useState(initial);
   const [form, setForm] = useState<{ replacing: string | null } | null>(null);
   const [focused, setFocused] = useState<string | null>(null);
 
@@ -23,7 +23,7 @@ export function Connections({ initial, texts, language }: ConnectionsProps) {
         replacing={connections.find(({ id }) => id === form?.replacing) ?? null}
         onCancel={() => { setForm(null); }}
         onResult={(result) => {
-          setConnections(result.connections);
+          onChange(result.connections);
           if (result.ok) setFocused(result.id);
           setForm(null);
         }} />
@@ -37,7 +37,7 @@ export function Connections({ initial, texts, language }: ConnectionsProps) {
       </header>
       {connections.map((connection) => (
         <ConnectionCard key={connection.id} connection={connection} texts={texts} language={language} focus={connection.id === focused}
-          onChange={setConnections} onReplace={() => { setForm({ replacing: connection.id }); }} />
+          onChange={onChange} onReplace={() => { setForm({ replacing: connection.id }); }} />
       ))}
       <div className="actions"><button type="button" className="main-button" onClick={() => { setForm({ replacing: null }); }}>{t.add}</button></div>
     </>

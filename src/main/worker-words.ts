@@ -1,0 +1,11 @@
+import type { WorkerWords } from '../core/office';
+import { fill, type Texts } from '../shared/texts';
+
+export function workerWords(t: Texts['worker']): WorkerWords {
+  return {
+    instruction: ({ name, instruction, mode }) => `${fill(t.system, { name, instruction }).trim()}\n${t[mode]}`,
+    goOn: t.goOn,
+    retell: (earlier) => fill(t.retell, { text: earlier.join('\n\n') }),
+    refused: t.refused, refusedLook: t.refusedLook, refusedPrivate: t.refusedPrivate, refusedNoCopy: t.refusedNoCopy,
+  };
+}

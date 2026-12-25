@@ -1,0 +1,121 @@
+import { useState } from 'react';
+import { levels, type ConnectionView } from '../shared/connections';
+import { modes, roles, type Mode, type Role, type Worker } from '../shared/office';
+import { fill, type Texts } from '../shared/texts';
+import { priceText } from './Models';
+import { Avatar, BackLink, Heading, ProblemLine, type ScreenProps } from './parts';
+import { useAction } from './useOffice';
+
+interface HireFormProps extends ScreenProps { connections: ConnectionView[]; worker: Worker | null }
+
+const usualMode: Record<Role, Mode> = { programmer: 'ask', reviewer: 'look', tester: 'ask', writer: 'ask', researcher: 'look', custom: 'ask' };
+const instructionOf = (role: Role, texts: Texts): string => (role === 'custom' ? '' : texts.roles[role].instruction);
+const modelKey = (connectionId: string, modelId: string): string => JSON.stringify([connectionId, modelId]);
+
+export function HireForm({ office, connections, worker, texts, language, go }: HireFormProps) {
+  const t = texts.hire;
+  const suggestions = connections.flatMap((connection) => levels.flatMap((level) => {
+    const model = connection.models.find(({ id }) => id === connection.suggested[level]);
+    return model ? [{ key: modelKey(connection.id, model.id), level, model, connection }] : [];
+  }));
+  const known = new Set(connections.flatMap(({ id, models }) => models.map((model) => modelKey(id, model.id))));
+  const serviceName = (connection: ConnectionView): string => connection.name || texts.connect.services[connection.service].name;
+
+  const [role, setRole] = useState<Role>(worker?.role ?? 'programmer');
+  const [name, setName] = useState(() => worker?.name ?? t.names.split(', ').find((free) => !office.workers.some((other) => other.name === free)) ?? '');
+  const [instruction, setInstruction] = useState(worker?.instruction ?? instructionOf('programmer', texts));
+  const [mode, setMode] = useState<Mode>(worker?.mode ?? 'ask');
+  const [model, setModel] = useState(() => {
+    if (worker) return modelKey(worker.connectionId, worker.modelId);
+    return suggestions.find(({ level }) => level === 'regular')?.key ?? [...known][0] ?? '';
+  });
+  const [other, setOther] = useState(!suggestions.some(({ key }) => key === model));
+  const { busy, problem, run } = useAction();
+
+  const changeRole = (next: Role): void => {
+    // Words that the person wrote themselves are not replaced.
+    if (instruction.trim() === '' || instruction === instructionOf(role, texts)) setInstruction(instructionOf(next, texts));
+    setMode(usualMode[next]);
+    setRole(next);
+  };
+  const submit = (): void => {
+    const [connectionId = '', modelId = ''] = known.has(model) ? JSON.parse(model) as string[] : [];
+    run(() => window.office.saveWorker({ id: worker?.id ?? null, name, role, instruction, connectionId, modelId, mode }), () => { go({ name: 'office' }); });
+  };
+
+  return (
+    <form className="form" noValidate onSubmit={(event) => { event.preventDefault(); submit(); }}>
+      <BackLink texts={texts} go={go} />
+      <Heading title={worker ? fill(t.changeTitle, { name: worker.name }) : t.title} lead={worker ? t.changeLead : t.lead} />
+      <div className="with-side">
+        <div className="fields">
+          <fieldset className="options">
+            <legend>{t.role}</legend>
+            {roles.map((code) => (
+              <label key={code} className="option">
+                <input type="radio" name="role" checked={code === role} onChange={() => { changeRole(code); }} />
+                <span><b>{texts.roles[code].name}</b><small>{texts.roles[code].text}</small></span>
+              </label>
+            ))}
+          </fieldset>
+          <div className="field">
+            <label htmlFor="worker-name">{t.name}</label>
+            <input id="worker-name" type="text" autoComplete="off" maxLength={40} value={name} aria-invalid={problem === 'worker-name'} onChange={(event) => { setName(event.target.value); }} />
+          </div>
+          <fieldset className="options options-small">
+            <legend>{t.model}</legend>
+            {suggestions.map(({ key, level, model: suggested, connection }) => (
+              <label key={key} className="option">
+                <input type="radio" name="model" checked={!other && key === model} onChange={() => { setModel(key); setOther(false); }} />
+                <span><b>{texts.models.levels[level].name}</b><small>{suggested.name}{connections.length > 1 && `, ${serviceName(connection)}`}</small><small>{priceText(suggested, texts, language)}</small></span>
+              </label>
+            ))}
+            {suggestions.length > 0 && (
+              <label className="option">
+                <input type="radio" name="model" checked={other} onChange={() => { setOther(true); }} />
+                <span><b>{t.otherModel}</b></span>
+              </label>
+            )}
+          </fieldset>
+          {suggestions.length > 0 && <p className="hint">{texts.models.prices}</p>}
+          {other && (
+            <div className="field">
+              <label htmlFor="worker-model">{t.chooseModel}</label>
+              <select id="worker-model" value={known.has(model) ? model : ''} aria-invalid={problem === 'worker-model'} onChange={(event) => { setModel(event.target.value); }}>
+                {!known.has(model) && <option value="" disabled>{worker ? t.noModel : t.chooseModel}</option>}
+                {connections.map((connection) => (
+                  <optgroup key={connection.id} label={serviceName(connection)}>
+                    {connection.models.map((item) => <option key={item.id} value={modelKey(connection.id, item.id)}>{`${item.name} (${priceText(item, texts, language)})`}</option>)}
+                  </optgroup>
+                ))}
+              </select>
+            </div>
+          )}
+          <div className="field">
+            <label htmlFor="worker-instruction">{t.instruction}</label>
+            <textarea id="worker-instruction" rows={5} maxLength={20_000} value={instruction} aria-describedby="instruction-hint" onChange={(event) => { setInstruction(event.target.value); }} />
+            <p className="hint" id="instruction-hint">{t.instructionHint}</p>
+          </div>
+          <fieldset className="options">
+            <legend>{t.mode}</legend>
+            {modes.map((code) => (
+              <label key={code} className="option">
+                <input type="radio" name="mode" checked={code === mode} onChange={() => { setMode(code); }} />
+                <span><b>{texts.modes[code].name}</b><small>{texts.modes[code].text}</small></span>
+              </label>
+            ))}
+          </fieldset>
+          <p className="hint">{texts.modes.hint}</p>
+        </div>
+        <aside className="card summary">
+          <Avatar worker={{ id: worker?.id ?? '', name: name || '?' }} workers={office.workers} large />
+          <h2>{name}</h2>
+          <p className="hint">{texts.roles[role].name}<br />{texts.modes[mode].name}</p>
+          <ProblemLine problem={problem} texts={texts} />
+          <button type="submit" className="main-button" aria-disabled={busy}>{worker ? t.save : t.submit}</button>
+          <p className="hint">{t.free}</p>
+        </aside>
+      </div>
+    </form>
+  );
+}

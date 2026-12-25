@@ -1,7 +1,7 @@
-import type { OfficeApi } from '../shared/api';
+import type { OfficeBridge } from '../shared/api';
 
 declare global {
   interface Window {
-    office: OfficeApi;
+    office: OfficeBridge;
   }
 }

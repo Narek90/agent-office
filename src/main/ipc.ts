@@ -2,6 +2,7 @@ import { ipcMain, type IpcMainInvokeEvent } from 'electron';
 import { isUiAddress } from '../core/ui-files';
 import { channels, type AppInfo } from '../shared/api';
 import { isPageName, services, type ConnectionResult, type ConnectionView, type NewConnection, type PageName, type Service } from '../shared/connections';
+import { isLimit, modes, roles, type Mode, type OfficeResult, type OfficeView, type Role, type TaskDetails, type WorkerDraft } from '../shared/office';
 import { isLanguage, type Language } from '../shared/texts';
 
 export interface IpcHandlers {
@@ -13,6 +14,19 @@ export interface IpcHandlers {
   checkConnection(id: string): Promise<ConnectionResult>;
   removeConnection(id: string): ConnectionResult;
   openPage(page: PageName): Promise<void>;
+  getOffice(): OfficeView;
+  getTask(id: string): TaskDetails | null;
+  saveWorker(draft: WorkerDraft): OfficeResult;
+  fireWorker(id: string): OfficeResult;
+  returnWorker(id: string): OfficeResult;
+  addProject(): Promise<OfficeResult | null>;
+  removeProject(id: string): OfficeResult;
+  giveTask(request: { workerId: string; projectIds: string[]; text: string }): OfficeResult;
+  continueTask(id: string, text: string): OfficeResult;
+  continueInterrupted(): OfficeResult;
+  stopTask(id: string): OfficeResult;
+  answerQuestion(taskId: string, questionId: string, yes: boolean, text: string): Promise<boolean>;
+  setLimit(limit: number): void;
 }
 
 /** Registers the allowed methods. Each one checks who is asking and what was sent. */
@@ -38,16 +52,53 @@ export function registerIpc(handlers: IpcHandlers): void {
     if (!isPageName(page)) throw new Error('Unknown page');
     return handlers.openPage(page);
   });
+  handle(channels.getOffice, () => handlers.getOffice());
+  handle(channels.getTask, (id) => handlers.getTask(text(id)));
+  handle(channels.saveWorker, (request) => {
+    const { id, name, role, instruction, connectionId, modelId, mode } = fields(request);
+    if (!roles.includes(role as Role) || !modes.includes(mode as Mode)) throw new Error('Wrong request');
+    return handlers.saveWorker({
+      id: id === null ? null : text(id), name: text(name), role: role as Role, instruction: text(instruction, long),
+      connectionId: text(connectionId), modelId: text(modelId), mode: mode as Mode,
+    });
+  });
+  handle(channels.fireWorker, (id) => handlers.fireWorker(text(id)));
+  handle(channels.returnWorker, (id) => handlers.returnWorker(text(id)));
+  handle(channels.addProject, () => handlers.addProject());
+  handle(channels.removeProject, (id) => handlers.removeProject(text(id)));
+  handle(channels.giveTask, (request) => {
+    const { workerId, projectIds, text: task } = fields(request);
+    if (!Array.isArray(projectIds) || projectIds.length > 100) throw new Error('Wrong request');
+    return handlers.giveTask({ workerId: text(workerId), projectIds: projectIds.map((id) => text(id)), text: text(task, long) });
+  });
+  handle(channels.continueTask, (request) => {
+    const { id, text: message } = fields(request);
+    return handlers.continueTask(text(id), text(message, long));
+  });
+  handle(channels.continueInterrupted, () => handlers.continueInterrupted());
+  handle(channels.stopTask, (id) => handlers.stopTask(text(id)));
+  handle(channels.answerQuestion, (request) => {
+    const { taskId, questionId, yes, text: message } = fields(request);
+    if (typeof yes !== 'boolean') throw new Error('Wrong request');
+    return handlers.answerQuestion(text(taskId), text(questionId), yes, text(message));
+  });
+  handle(channels.setLimit, (limit) => {
+    if (!isLimit(limit)) throw new Error('Wrong limit');
+    handlers.setLimit(limit);
+  });
 }
+
+/** The same limit as in the fields of the window. */
+const long = 20_000;
 
 function fields(value: unknown): Record<string, unknown> {
   if (typeof value !== 'object' || value === null) throw new Error('Wrong request');
   return value as Record<string, unknown>;
 }
 
-function text(value: unknown): string {
+function text(value: unknown, longest = 5_000): string {
   // The value itself is not mentioned: it could be a key.
-  if (typeof value !== 'string' || value.length > 5_000) throw new Error('Wrong request');
+  if (typeof value !== 'string' || value.length > longest) throw new Error('Wrong request');
   return value;
 }
 

@@ -12,7 +12,7 @@
   },
   "scripts": {
     "postinstall": "install-electron",
-    "start": "npm run build && electron .",
+    "start": "npm run engine && npm run build && electron .",
     "build": "electron-vite build",
     "engine": "node scripts/fetch-engine.mjs",
     "icons": "electron scripts/make-icons.cjs",

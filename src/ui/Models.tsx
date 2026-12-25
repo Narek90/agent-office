@@ -9,7 +9,7 @@ function dollars(value: number, language: Language): string {
 }
 
 /** An unknown price is said in words: it must never look like zero. */
-function priceText({ price }: ModelInfo, texts: Texts, language: Language): string {
+export function priceText({ price }: ModelInfo, texts: Texts, language: Language): string {
   const t = texts.models;
   if (!price) return t.unknown;
   if (price.input === 0 && price.output === 0 && !price.long) return t.freeLocal;

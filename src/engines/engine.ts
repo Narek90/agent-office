@@ -10,6 +10,9 @@ export interface Engine {
   onEvent(handler: (event: EngineEvent) => void): () => void;
 }
 
+/** The engine has no such conversation any more, for example because its data was deleted. */
+export class SessionLostError extends Error {}
+
 export interface EngineMessage {
   text: string;
   /** The worker's instruction. */
