@@ -4,7 +4,7 @@ export const roles = ['programmer', 'reviewer', 'tester', 'writer', 'researcher'
 export type Role = (typeof roles)[number];
 
 /** "look" never changes anything, so it does not need the folder for itself. */
-export const modes = ['look', 'ask'] as const;
+export const modes = ['look', 'ask', 'edit', 'all'] as const;
 export type Mode = (typeof modes)[number];
 
 export interface Worker {
@@ -52,6 +52,13 @@ export interface Task {
 
 export type QuestionKind = 'edit' | 'command' | 'site' | 'secret' | 'search' | 'outside' | 'other';
 
+/** Why a command is dangerous. */
+export type Danger = 'delete' | 'send' | 'system' | 'secret' | 'outside' | 'hidden';
+
+/** "similar" is for the whole task, and only when the question offers it. */
+export const decisions = ['once', 'similar', 'no'] as const;
+export type Decision = (typeof decisions)[number];
+
 export interface Question {
   id: string;
   kind: QuestionKind;
@@ -60,6 +67,12 @@ export interface Question {
   /** What will change in the files. */
   diff: string;
   diffCut: boolean;
+  /** Not empty: the answer "and similar ones" is impossible. */
+  dangers: Danger[];
+  /** What "similar" would mean: the beginning of a command, a website, a folder. Null when it is not offered. */
+  similar: string | null;
+  /** How the worker explains the command. These are the words of a model, not of the program. */
+  why: string;
 }
 
 /** Why a queued task has not started yet. */
@@ -78,7 +91,24 @@ export interface TaskView extends Task {
 export type Entry =
   | { key: string; at: string; kind: 'you' | 'worker'; text: string }
   | { key: string; at: string; kind: 'action'; tool: string; target: string; status: 'pending' | 'running' | 'completed' | 'error' }
-  | { key: string; at: string; kind: 'answer'; question: QuestionKind; target: string; answer: 'yes' | 'no' | 'not-allowed' | 'no-copy' };
+  | { key: string; at: string; kind: 'answer'; question: QuestionKind; target: string; answer: 'yes' | 'similar' | 'no' | 'not-allowed' | 'no-copy' }
+  | { key: string; at: string; kind: 'undone'; files: string[] };
+
+/** A file that the edits of a task have changed. Commands are not here: nobody knows what they did. */
+export interface FileChange {
+  /** Full path, also the name of the file in requests. */
+  path: string;
+  /** Path inside the project. */
+  name: string;
+  kind: 'new' | 'changed' | 'deleted';
+  /**
+   * "ready" can be undone; "same" is already as before the task; "conflict" was changed by somebody else later,
+   * or the program cannot be sure; "no-copy" means that our copy has disappeared.
+   */
+  state: 'ready' | 'same' | 'conflict' | 'no-copy';
+}
+
+export type UndoResult = { ok: true; left: number } | { ok: false; problem: OfficeProblem };
 
 export interface OfficeView {
   workers: Worker[];
@@ -91,7 +121,7 @@ export interface OfficeView {
 export interface TaskDetails { task: TaskView; entries: Entry[] }
 
 export type OfficeProblem = 'not-saved' | 'worker-name' | 'worker-model' | 'worker-fired' | 'task-text' | 'task-folder' | 'project-removed'
-  | 'folder-already' | 'folder-missing' | 'folder-unsafe' | 'folder-disk' | 'folder-home' | 'folder-system' | 'unexpected';
+  | 'undo-running' | 'undo-busy' | 'undo-failed' | 'folder-already' | 'folder-missing' | 'folder-unsafe' | 'folder-disk' | 'folder-home' | 'folder-system' | 'unexpected';
 
 export type OfficeResult = { ok: true; id: string } | { ok: false; problem: OfficeProblem };
 

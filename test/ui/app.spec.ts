@@ -49,9 +49,9 @@ test('the window is isolated from the system', async ({ launch }) => {
     const scope = globalThis as unknown as Record<string, unknown>;
     return { require: typeof scope['require'], process: typeof scope['process'], methods: Object.keys(scope['office'] as object).sort() };
   })).toEqual({ require: 'undefined', process: 'undefined', methods: [
-    'addConnection', 'addProject', 'answerQuestion', 'checkConnection', 'continueInterrupted', 'continueTask', 'fireWorker', 'getAppInfo', 'getOffice', 'getTask',
+    'addConnection', 'addProject', 'answerQuestion', 'checkConnection', 'continueInterrupted', 'continueTask', 'fireWorker', 'getAppInfo', 'getChanges', 'getOffice', 'getTask',
     'giveTask', 'listConnections', 'onOfficeChange', 'openPage', 'removeConnection', 'removeProject', 'replaceKey', 'returnWorker', 'saveWorker', 'setLanguage',
-    'setLimit', 'stopTask',
+    'setLimit', 'stopTask', 'undoEdits',
   ] });
 
   expect(await page.evaluate(() => {

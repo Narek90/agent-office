@@ -47,15 +47,15 @@ export const id = (result: { ok: boolean; id?: string }): string => {
   if (!result.ok || result.id === undefined) throw new Error(JSON.stringify(result));
   return result.id;
 };
-export const hire = (name: string, mode: Mode = 'ask'): string =>
-  id(office.saveWorker({ id: null, name, role: 'custom', instruction: 'Проверка.', connectionId: 'other-1', modelId: 'fake', mode }));
+export const hire = (name: string, mode: Mode = 'ask', modelId = 'fake'): string =>
+  id(office.saveWorker({ id: null, name, role: 'custom', instruction: 'Проверка.', connectionId: 'other-1', modelId, mode }));
 export const project = (name: string): string => {
   mkdirSync(join(root, name));
   return id(office.addProject(join(root, name)));
 };
 export const allow = async (task: string): Promise<void> => {
   await reach(task, 'waiting');
-  for (const question of view(task).questions) expect(await office.answer(task, question.id, true, '')).toBe(true);
+  for (const question of view(task).questions) expect(await office.answer(task, question.id, 'once', '')).toBe(true);
 };
 
 beforeEach(async () => {
@@ -65,7 +65,8 @@ beforeEach(async () => {
   most = 0;
   writeFileSync(join(root, 'connections.json'), JSON.stringify({ connections: [{
     id: 'other-1', service: 'other', name: 'x', address: model.baseUrl, key: null, problem: null, checkedAt: '', suggested: {}, smallContext: null,
-    models: [{ id: 'fake', name: 'fake', contextTokens: 100_000, outputTokens: 8_000, price: null }],
+    // The engine gives patches instead of single edits to models with "gpt" in the name.
+    models: ['fake', 'gpt-fake'].map((name) => ({ id: name, name, contextTokens: 100_000, outputTokens: 8_000, price: null })),
   }] }));
   open();
 });

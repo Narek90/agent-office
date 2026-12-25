@@ -11,7 +11,7 @@ const ask = 'ask';
 /** The engine always asks; the program decides. Anything unknown is also a question. */
 const permission = {
   '*': ask,
-  read: { '*': 'allow', '*.env': ask, '*.env.*': ask, '.env*': ask, '*.pem': ask, '*.key': ask, '*.pfx': ask, '*id_rsa*': ask, '*id_ed25519*': ask, '*credentials*': ask, '*.npmrc': ask },
+  read: { '*': 'allow', '*.env': ask, '*.env.*': ask, '.env*': ask, '*.pem': ask, '*.key': ask, '*.pfx': ask, '*id_rsa*': ask, '*id_ed25519*': ask, '*id_ecdsa*': ask, '*credentials*': ask, '*.npmrc': ask, '*.p12': ask, '*.kdbx': ask, '*.ppk': ask, '*.pypirc': ask, '*.netrc': ask },
   glob: 'allow',
   list: 'allow',
   todowrite: 'allow',

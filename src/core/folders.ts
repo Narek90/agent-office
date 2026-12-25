@@ -1,5 +1,5 @@
 import { statSync } from 'node:fs';
-import { parse, resolve, sep } from 'node:path';
+import { basename, dirname, join, parse, resolve, sep } from 'node:path';
 import { findEngineSettings, realFolder } from '../engines/folder-guard';
 import type { OfficeProblem } from '../shared/office';
 
@@ -43,6 +43,19 @@ export function checkNewProject(folder: string, places: PrivatePlaces): string {
 export function checkProject(path: string): void {
   if (plain(existing(path)) !== plain(path)) throw new FolderError('folder-missing');
   if (findEngineSettings(path) !== null) throw new FolderError('folder-unsafe');
+}
+
+/** Where a path really leads, also for a file that does not exist yet: a folder on the way can be a link. */
+export function realPlace(path: string): string {
+  const missing: string[] = [];
+  for (let current = resolve(path); ; current = dirname(current)) {
+    try {
+      return join(realFolder(current), ...missing);
+    } catch {
+      if (dirname(current) === current) return resolve(path);
+      missing.unshift(basename(current));
+    }
+  }
 }
 
 function existing(folder: string): string {

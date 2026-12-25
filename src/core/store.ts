@@ -1,6 +1,7 @@
 import { mkdirSync, renameSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { printOf } from './file-copies';
 import type { Entry, Mode, Project, Task, Worker } from '../shared/office';
 import type { FileCopy } from './file-copies';
 
@@ -13,9 +14,13 @@ export interface SavedTask extends Task {
   /** The rights it started with: changing the worker does not change a running task. */
   mode: Mode | null;
   queuedAt: string;
+  /** What the person allowed with "and similar ones". Tasks of older versions have none. */
+  grants?: string[];
+  /** What the program has to tell the worker with the next message. */
+  notice?: string | null;
 }
 
-const version = 1;
+const version = 2;
 const schema = `
   CREATE TABLE workers (id TEXT PRIMARY KEY, data TEXT NOT NULL);
   CREATE TABLE projects (id TEXT PRIMARY KEY, data TEXT NOT NULL);
@@ -23,6 +28,13 @@ const schema = `
   CREATE TABLE entries (position INTEGER PRIMARY KEY, task_id TEXT NOT NULL, key TEXT NOT NULL, data TEXT NOT NULL, UNIQUE (task_id, key));
   CREATE TABLE copies (position INTEGER PRIMARY KEY, task_id TEXT NOT NULL, path TEXT NOT NULL, copy TEXT, at TEXT NOT NULL);
   CREATE INDEX copies_of_task ON copies (task_id);
+`;
+/** Version 2: enough about each edit to undo it safely. */
+const toSecond = `
+  ALTER TABLE copies ADD COLUMN before TEXT;
+  ALTER TABLE copies ADD COLUMN after TEXT;
+  ALTER TABLE copies ADD COLUMN call_id TEXT NOT NULL DEFAULT '';
+  ALTER TABLE copies ADD COLUMN undone INTEGER NOT NULL DEFAULT 0;
 `;
 
 /** Everything the office remembers. No keys are stored here. */
@@ -50,12 +62,23 @@ export class Store {
       .run(taskId, entry.key, JSON.stringify(entry));
   }
 
-  saveCopy(taskId: string, { path, copy, at }: FileCopy): void {
-    this.database.prepare('INSERT INTO copies (task_id, path, copy, at) VALUES (?, ?, ?, ?)').run(taskId, path, copy, at);
+  saveCopy(taskId: string, { path, copy, at, before, after, callId }: FileCopy): void {
+    this.database.prepare('INSERT INTO copies (task_id, path, copy, at, before, after, call_id) VALUES (?, ?, ?, ?, ?, ?, ?)').run(taskId, path, copy, at, before, after, callId);
   }
 
+  /** Remembers how the file looked right after the edit. */
+  endCopy(taskId: string, callId: string, path: string, after: string): void {
+    this.database.prepare('UPDATE copies SET after = ? WHERE task_id = ? AND call_id = ? AND path = ? AND after IS NULL').run(after, taskId, callId, path);
+  }
+
+  /** Edits that are not undone yet, in their order. */
   copies(taskId: string): FileCopy[] {
-    return this.database.prepare('SELECT path, copy, at FROM copies WHERE task_id = ? ORDER BY position').all(taskId) as unknown as FileCopy[];
+    return this.database.prepare('SELECT path, copy, at, before, after, call_id AS callId FROM copies WHERE task_id = ? AND undone = 0 ORDER BY position').all(taskId) as unknown as FileCopy[];
+  }
+
+  /** The copies themselves are kept. */
+  markUndone(taskId: string, path: string): void {
+    this.database.prepare('UPDATE copies SET undone = 1 WHERE task_id = ? AND path = ? COLLATE NOCASE').run(taskId, path);
   }
 
   /** All of it is saved, or nothing. */
@@ -98,13 +121,33 @@ function open(file: string): DatabaseSync {
   }
 }
 
+/** The first version did not remember fingerprints. What came after those edits stays unknown. */
+function describeOldCopies(database: DatabaseSync): void {
+  const save = database.prepare('UPDATE copies SET before = ? WHERE position = ?');
+  for (const { position, copy } of database.prepare('SELECT position, copy FROM copies WHERE before IS NULL').all() as { position: number; copy: string | null }[]) {
+    let before = 'none';
+    if (copy !== null) {
+      try {
+        before = printOf(copy);
+      } catch {
+        before = 'unknown';
+      }
+    }
+    save.run(copy !== null && before === 'none' ? 'unknown' : before, position);
+  }
+}
+
 function prepare(file: string): DatabaseSync {
   const database = new DatabaseSync(file);
   try {
     const found = Number(database.prepare('PRAGMA user_version').get()?.['user_version']);
     if (found > version) throw new Error('The data was saved by a newer version of the program');
     if (database.prepare('PRAGMA quick_check').get()?.['quick_check'] !== 'ok') throw Object.assign(new Error('The data is damaged'), { errcode: 11 });
-    if (found === 0) database.exec(`BEGIN; ${schema} PRAGMA user_version = ${String(version)}; COMMIT;`);
+    if (found < version) {
+      database.exec(`BEGIN; ${found < 1 ? schema : ''} ${toSecond}`);
+      describeOldCopies(database);
+      database.exec(`PRAGMA user_version = ${String(version)}; COMMIT;`);
+    }
     return database;
   } catch (error) {
     database.close();

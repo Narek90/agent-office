@@ -5,7 +5,7 @@ const object = (value: unknown): Fields => (typeof value === 'object' && value !
 const text = (value: unknown): string => (typeof value === 'string' ? value : '');
 const count = (value: unknown): number => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0);
 
-export interface PermissionQuestion { id: string; sessionId: string; action: string; patterns: string[]; details: Fields }
+export interface PermissionQuestion { id: string; sessionId: string; action: string; patterns: string[]; details: Fields; callId?: string }
 
 export function readPermission(raw: unknown): PermissionQuestion | null {
   const p = object(raw);
@@ -14,6 +14,7 @@ export function readPermission(raw: unknown): PermissionQuestion | null {
     id: text(p['id']), sessionId: text(p['sessionID']), action: text(p['permission']),
     patterns: Array.isArray(p['patterns']) ? p['patterns'].filter((x) => typeof x === 'string') : [],
     details: object(p['metadata']),
+    ...(text(object(p['tool'])['callID']) ? { callId: text(object(p['tool'])['callID']) } : {}),
   };
 }
 

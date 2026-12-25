@@ -46,6 +46,6 @@ export type EngineEvent =
   /** Arrives once for each finished step. */
   | { type: 'usage'; sessionId: string; stepId: string; tokens: TokenUsage }
   /** May repeat with the same id after a lost connection. */
-  | { type: 'permission'; sessionId: string; id: string; action: string; patterns: string[]; details: Record<string, unknown> }
+  | { type: 'permission'; sessionId: string; id: string; action: string; patterns: string[]; details: Record<string, unknown>; callId?: string }
   | { type: 'permission-answered'; sessionId: string; id: string }
   | { type: 'error'; sessionId?: string; kind: 'aborted' | 'model' | 'other'; message: string; statusCode?: number };

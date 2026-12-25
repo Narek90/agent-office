@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFi
 import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { expect, type ElectronApplication, type Page } from '@playwright/test';
+import { expect, type ElectronApplication, type Page, type TestInfo } from '@playwright/test';
 import type { FakeStep } from '../fake-models/fake-model';
 import { FakeServices, goodKey } from '../fake-models/fake-services';
 import { enter, test as base, type Office } from './office';
@@ -49,6 +49,22 @@ const newFolder = (work: string, name: string): string => {
   return path;
 };
 
+/** Pictures of a screen in both sizes and themes. Nothing may stick out. */
+const photographer = (app: ElectronApplication, page: Page, info: TestInfo) => async (name: string): Promise<void> => {
+  for (const [size, width] of [['wide', 1280], ['small', 820]] as const) {
+    await app.evaluate(({ BrowserWindow }, w) => { BrowserWindow.getAllWindows()[0]?.setSize(w, 800); }, width);
+    for (const scheme of size === 'wide' ? ['light', 'dark'] as const : ['light'] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.screenshot({ path: info.outputPath(`${name}-${size}-${scheme}.png`), fullPage: true, animations: 'disabled' });
+    }
+    const overflow = await page.evaluate(() => {
+      const { documentElement: root } = (globalThis as unknown as { document: { documentElement: { scrollWidth: number; clientWidth: number } } }).document;
+      return root.scrollWidth - root.clientWidth;
+    });
+    expect(overflow, `${name} ${size}`).toBe(0);
+  }
+};
+
 test('from hiring to firing: a task in two folders, questions, a report and a second message', async ({ open, fake, work }) => {
   const [site, blog] = [newFolder(work, 'Сайт пекарни'), newFolder(work, 'Статьи')];
   writeFileSync(join(site, 'привет.txt'), 'старый текст');
@@ -64,6 +80,8 @@ test('from hiring to firing: a task in two folders, questions, a report and a se
   await expect(page.getByLabel('Имя')).toHaveValue('Вера');
   await page.getByRole('radio', { name: 'Писатель' }).check();
   await expect(page.getByLabel('Инструкция')).toHaveValue(/Ты писатель/);
+  await expect(page.getByRole('radio', { name: 'Править файлы самому' })).toBeChecked();
+  await page.getByRole('radio', { name: 'Спрашивать обо всём' }).check();
   await page.getByRole('button', { name: 'Нанять', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Вера' })).toBeVisible();
 
@@ -133,6 +151,7 @@ test('closing the program in the middle loses nothing, and leaves no engine behi
   fake.model.play({ tool: 'write', input: { filePath: join(folder, 'x.txt'), content: 'x' } }, { text: 'Закончил после перерыва.' });
   const first = await open();
   await connect(first.page);
+  await first.page.getByRole('radio', { name: 'Спрашивать обо всём' }).check();
   await first.page.getByRole('button', { name: 'Нанять', exact: true }).click();
   await chooseFolder(first.app, folder);
   await nav(first.page, 'Проекты').click();
@@ -153,25 +172,84 @@ test('closing the program in the middle loses nothing, and leaves no engine behi
   await expect(page.getByText('Закончил после перерыва.')).toBeVisible({ timeout: 60_000 });
 });
 
+test('edits without questions, a dangerous command in its own window, and undoing', async ({ open, fake, work }, info) => {
+  const folder = newFolder(work, 'Сайт');
+  for (const name of ['главная.txt', 'цены.txt', 'старое.txt']) writeFileSync(join(folder, name), 'было');
+  const write = (name: string, content: string): FakeStep => ({ tool: 'write', input: { filePath: join(folder, name), content } });
+  const danger: FakeStep = { tool: 'bash', input: { command: 'Remove-Item -Recurse старое.txt; git push --force', description: 'Убираю лишнее и отправляю сайт' } };
+  fake.model.play(write('главная.txt', 'стало'), write('цены.txt', 'стало'), write('новая.txt', 'x'), { tool: 'bash', input: { command: 'git status', description: 'Смотрю, что изменилось' } }, danger, { text: 'Файл не удалял.' });
+  const { app, page } = await open();
+  const shot = photographer(app, page, info);
+  await connect(page);
+  await page.getByRole('radio', { name: 'Делать всё самому' }).check();
+  await expect(page.getByText('может ошибиться')).toBeVisible();
+  await shot('hire-all');
+  await page.getByRole('radio', { name: 'Править файлы самому' }).check();
+  await page.getByRole('button', { name: 'Нанять', exact: true }).click();
+  await chooseFolder(app, folder);
+  await nav(page, 'Проекты').click();
+  await page.getByRole('button', { name: 'Добавить папку' }).click();
+  await page.getByRole('button', { name: 'Дать задачу' }).click();
+  await page.getByLabel('Что сделать').fill('Обнови сайт');
+  await page.getByRole('button', { name: 'Поставить задачу' }).click();
+
+  // The first question is about the command: the edits needed none.
+  const card = page.getByRole('article', { name: 'Выполнить команду?' });
+  await expect(card).toContainText('git status', { timeout: 60_000 });
+  expect(readFileSync(join(folder, 'главная.txt'), 'utf8')).toBe('стало');
+  await expect(card).toContainText('Похожие: команда «git status».');
+  await expect(card).toContainText('Смотрю, что изменилось');
+  await shot('question-similar');
+  await card.getByRole('button', { name: 'Да, и похожие в этой задаче' }).click();
+
+  await expect(card).toContainText('Опасная команда', { timeout: 20_000 });
+  await expect(card.getByRole('button')).not.toHaveText([/похожие/]);
+  await shot('question-danger');
+  await card.getByRole('button', { name: 'Посмотреть и ответить' }).click();
+  const window = page.getByRole('dialog', { name: 'Опасная команда' });
+  await expect(window).toContainText('git push --force');
+  await expect(window).toContainText('Может удалить файлы');
+  await expect(window).toContainText('Может отправить файлы в интернет');
+  await expect(window.getByRole('button', { name: 'Нет', exact: true })).toBeFocused();
+  await expect(window.getByRole('button', { name: /похожие/ })).toHaveCount(0);
+  await shot('danger');
+  // Closing is not an answer.
+  await page.keyboard.press('Escape');
+  await expect(window).toHaveCount(0);
+  await expect(card).toBeVisible();
+  await card.getByRole('button', { name: 'Посмотреть и ответить' }).click();
+  await window.getByRole('button', { name: 'Нет', exact: true }).click();
+  await expect(card).toHaveCount(0);
+
+  await page.getByRole('article').filter({ hasText: 'Обнови сайт' }).getByRole('button').click();
+  await expect(page.getByText('Файл не удалял.')).toBeVisible({ timeout: 20_000 });
+  expect(readFileSync(join(folder, 'старое.txt'), 'utf8')).toBe('было');
+  writeFileSync(join(folder, 'цены.txt'), 'мои цены');
+  // The person comes back from another program.
+  await page.evaluate('dispatchEvent(new Event("focus"))');
+  const files = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Изменённые файлы' }) });
+  await expect(files.getByRole('listitem')).toHaveCount(3);
+  await expect(files.getByRole('listitem').filter({ hasText: 'цены.txt' })).toContainText('изменил кто-то ещё');
+  await expect(files).toContainText('Действия команд отменить нельзя.');
+  await shot('changed-files');
+  await files.getByRole('button', { name: 'Отменить правки' }).click();
+  await files.getByRole('button', { name: 'Да, отменить' }).click();
+  await expect(files.getByRole('alert')).toContainText('Не тронуто файлов: 1');
+  await expect(page.getByText('Правки отменены: главная.txt, новая.txt')).toBeVisible();
+  expect([readFileSync(join(folder, 'главная.txt'), 'utf8'), readFileSync(join(folder, 'цены.txt'), 'utf8'), existsSync(join(folder, 'новая.txt'))]).toEqual(['было', 'мои цены', false]);
+  await shot('undone');
+  await files.getByRole('button', { name: 'Всё равно вернуть' }).click();
+  await files.getByRole('button', { name: 'Да, вернуть' }).click();
+  await expect(files).toHaveCount(0);
+  expect([readFileSync(join(folder, 'цены.txt'), 'utf8'), readFileSync(join(folder, 'цены (до отмены).txt'), 'utf8')]).toEqual(['было', 'мои цены']);
+});
+
 test('all screens fit in both sizes and themes', async ({ open, fake, work }, info) => {
   const folder = newFolder(work, 'Очень длинное название проекта для проверки ширины карточки');
   fake.model.choose = ({ body }) => (JSON.stringify(body['messages']).includes('Команда') ? { tool: 'bash', input: { command: 'npm install && npm run build', description: 'Build' } }
     : { status: 401, message: 'invalid x-api-key' });
   const { app, page } = await open();
-  const shot = async (name: string): Promise<void> => {
-    for (const [size, width] of [['wide', 1280], ['small', 820]] as const) {
-      await app.evaluate(({ BrowserWindow }, w) => { BrowserWindow.getAllWindows()[0]?.setSize(w, 800); }, width);
-      for (const scheme of size === 'wide' ? ['light', 'dark'] as const : ['light'] as const) {
-        await page.emulateMedia({ colorScheme: scheme });
-        await page.screenshot({ path: info.outputPath(`${name}-${size}-${scheme}.png`), fullPage: true, animations: 'disabled' });
-      }
-      const overflow = await page.evaluate(() => {
-        const { documentElement: root } = (globalThis as unknown as { document: { documentElement: { scrollWidth: number; clientWidth: number } } }).document;
-        return root.scrollWidth - root.clientWidth;
-      });
-      expect(overflow, `${name} ${size}`).toBe(0);
-    }
-  };
+  const shot = photographer(app, page, info);
   await connect(page);
   await shot('hire');
   await page.getByRole('radio', { name: 'Другая модель' }).check();

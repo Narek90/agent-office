@@ -1,17 +1,20 @@
-import { basename, isAbsolute, normalize, relative } from 'node:path';
+import { basename, isAbsolute, normalize, relative, resolve } from 'node:path';
 import type { EngineEvent } from '../../engines/engine';
-import type { Mode, Question, QuestionKind } from '../../shared/office';
+import type { Question, QuestionKind } from '../../shared/office';
 import { inside } from '../folders';
+import { dangersOf } from './danger';
+import { similarTo } from './decide';
 
 type Asked = Extract<EngineEvent, { type: 'permission' }>;
 
 export interface ReadQuestion extends Question {
   /** Full paths of the files that an edit will touch. */
   files: string[];
+  /** The step of the worker that asks. */
+  callId: string;
+  /** Where a search looks. */
+  place: string;
 }
-
-/** Refused without asking the person: "look" is a rule of the worker, "private" is a rule of the program. */
-export type Refusal = 'look' | 'private';
 
 const kinds: Record<string, QuestionKind> = {
   edit: 'edit', bash: 'command', webfetch: 'site', websearch: 'site', read: 'secret', grep: 'search', external_directory: 'outside',
@@ -33,15 +36,11 @@ export function readQuestion(asked: Asked, project: string): ReadQuestion {
     outside: () => text('filepath') || text('parentDir') || patterns.join('\n'),
     other: () => [action, ...patterns].join('\n'),
   }[kind]();
-  return { id, kind, target, files, diff: diff.slice(0, longestDiff), diffCut: diff.length > longestDiff };
-}
-
-export function refusalFor(question: ReadQuestion, mode: Mode, own: readonly string[]): Refusal | null {
-  if (mode === 'look' && (question.kind === 'edit' || question.kind === 'command')) return 'look';
-  // These files would run code in the engine without any question.
-  if (question.files.some((file) => /(^|[\\/])(\.opencode([\\/]|$)|opencode\.jsonc?$)/i.test(file))) return 'private';
-  const touched = question.kind === 'outside' ? question.target.split('\n').filter(isAbsolute).map((path) => path.replace(/[\\/]\*+$/, '')) : question.files;
-  return touched.some((path) => own.some((folder) => inside(path, folder) || inside(folder, path))) ? 'private' : null;
+  const dangers = kind === 'command' ? dangersOf(target, project) : [];
+  return {
+    id, kind, target, files, dangers, similar: similarTo({ kind, target, files, dangers }, project), why: '', callId: asked.callId ?? id,
+    place: resolve(project, text('path')), diff: diff.slice(0, longestDiff), diffCut: diff.length > longestDiff,
+  };
 }
 
 /** One file for ordinary edits, several for a patch; a moved file also has a new place. */

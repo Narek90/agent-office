@@ -117,7 +117,9 @@ function start(): void {
     continueTask: (id, text) => openOffice.continueTask(id, text),
     continueInterrupted: () => openOffice.continueInterrupted(),
     stopTask: (id) => openOffice.stopTask(id),
-    answerQuestion: (taskId, questionId, yes, text) => openOffice.answer(taskId, questionId, yes, text),
+    answerQuestion: (taskId, questionId, decision, text) => openOffice.answer(taskId, questionId, decision, text),
+    getChanges: (id) => openOffice.changes(id),
+    undoEdits: (id, path) => openOffice.undo(id, path),
     setLimit: (limit) => {
       change({ limit });
       openOffice.setLimit(limit);

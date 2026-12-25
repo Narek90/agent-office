@@ -8,6 +8,7 @@ const paths = {
   done: 'm4 10.5 4 4 8-9',
   stopped: 'M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14M8 8h4v4H8z',
   error: 'M10 3.5 17.5 16h-15zM10 8v4m0 1.8v.2',
+  close: 'm5 5 10 10M15 5 5 15',
   back: 'M16 10H4m5-5-5 5 5 5',
 } as const;
 export type IconName = keyof typeof paths;

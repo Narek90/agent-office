@@ -3,18 +3,21 @@ import { basename, join } from 'node:path';
 import type { Engine, EngineEvent } from '../engines/engine';
 import {
   isActive, isEnded, isInterrupted, modes, roles,
-  type Entry, type OfficeProblem, type OfficeResult, type OfficeView, type Project, type Reason,
-  type TaskDetails, type TaskState, type TaskView, type Wait, type Worker, type WorkerDraft,
+  type Decision, type Entry, type FileChange, type OfficeProblem, type OfficeResult, type OfficeView, type Project, type Reason,
+  type TaskDetails, type TaskState, type TaskView, type UndoResult, type Wait, type Worker, type WorkerDraft,
 } from '../shared/office';
 import type { Connections } from './connections/connections';
 import { EngineRoom, type EngineSettings } from './engine-room';
-import { copyBeforeEdit } from './file-copies';
-import { checkNewProject, checkProject, FolderError, type PrivatePlaces } from './folders';
+import { copyBeforeEdit, exists, printOf } from './file-copies';
+import { checkNewProject, checkProject, FolderError, overlap, type PrivatePlaces } from './folders';
 import type { SavedTask, Store } from './store';
+import { decide, grantOf } from './tasks/decide';
 import { planQueue, type Place } from './tasks/queue';
-import { readQuestion, refusalFor, shortPath, targetOf, type ReadQuestion } from './tasks/questions';
+import { readQuestion, shortPath, targetOf, type ReadQuestion } from './tasks/questions';
 import { isLost, modelReason, startReason, TaskError } from './tasks/reasons';
+import { mayHaveSecrets } from './tasks/secrets';
 import { assertMove } from './tasks/states';
+import { chainsOf, keepBeside, putBack, stateOf } from './undo';
 
 /** What the program itself says to a worker, in the language of the person. */
 export interface WorkerWords {
@@ -27,6 +30,10 @@ export interface WorkerWords {
   refusedLook: string;
   refusedPrivate: string;
   refusedNoCopy: string;
+  /** Files that the person has put back, so the worker must not count on its edits. */
+  undone(files: string[]): string;
+  /** Goes into the name of a file that is kept beside. */
+  besideMark: string;
 }
 
 export interface OfficeOptions {
@@ -53,6 +60,8 @@ interface Run extends Place {
   failure: { reason: Reason; detail: string } | null;
   questions: Map<string, ReadQuestion>;
   answered: Set<string>;
+  /** How the worker explains its commands. */
+  reasons: Map<string, string>;
   action: TaskView['action'];
   retry: number | null;
   unsaved: Map<string, Entry>;
@@ -179,7 +188,7 @@ export class Office {
       const at = now();
       const tasks = projects.map((project): SavedTask => ({
         id: randomUUID(), workerId: worker.id, projectId: project.id, title: titleOf(text), state: 'queued', reason: null, detail: '',
-        createdAt: at, queuedAt: at, startedAt: null, endedAt: null, sessionId: null, unsent: text, mode: null,
+        createdAt: at, queuedAt: at, startedAt: null, endedAt: null, sessionId: null, unsent: text, mode: null, grants: [], notice: null,
       }));
       this.options.store.together(() => {
         for (const task of tasks) {
@@ -235,18 +244,90 @@ export class Office {
   }
 
   /** False when the question is not waiting any more. */
-  async answer(taskId: string, questionId: string, yes: boolean, typed: string): Promise<boolean> {
+  async answer(taskId: string, questionId: string, decision: Decision, typed: string): Promise<boolean> {
     const run = this.runs.get(taskId);
     const question = run?.questions.get(questionId);
     if (!run?.engine || !question || run.stopping || run.answered.has(questionId)) return false;
-    run.answered.add(questionId);
-    const words = this.options.words();
-    let answer: 'yes' | 'no' | 'no-copy' = yes ? 'yes' : 'no';
-    // The copy comes before the consent. Without it there would be no way back, so the edit is refused.
-    if (yes && question.kind === 'edit' && !this.copyFiles(run, question)) answer = 'no-copy';
-    this.note(run, question, answer);
-    await this.reply(run, question, answer === 'yes', answer === 'no-copy' ? words.refusedNoCopy : typed.trim() || words.refused);
+    const grant = grantOf(question);
+    // The window does not offer it then, but the rule must hold here too.
+    if (decision === 'similar' && grant === null) return false;
+    if (decision === 'no') {
+      run.answered.add(questionId);
+      this.note(run, question, 'no');
+      await this.reply(run, question, false, typed.trim() || this.options.words().refused);
+      return true;
+    }
+    if (decision === 'similar' && grant !== null) {
+      run.task.grants = [...new Set([...run.task.grants ?? [], grant])];
+      this.save(run.task);
+    }
+    await this.allow(run, question, decision === 'similar' ? 'similar' : 'yes');
+    // Other questions may be similar too.
+    if (decision === 'similar') for (const other of [...run.questions.values()]) if (this.verdict(run, other) === 'allow') await this.allow(run, other, null);
     return true;
+  }
+
+  /** What the edits of a task have changed, and what of it can be undone now. */
+  changes(taskId: string): FileChange[] {
+    const project = this.projects.find(({ id }) => id === this.tasks.find((task) => task.id === taskId)?.projectId);
+    if (!project) return [];
+    return [...chainsOf(this.options.store.copies(taskId)).values()].map((chain) => (
+      { path: chain[0].path, name: shortPath(chain[0].path, project.path), ...stateOf(chain) }
+    ));
+  }
+
+  /**
+   * Puts files back as they were before the task. A file that somebody else has changed later is left alone,
+   * unless the person names it; then its present version is kept beside.
+   */
+  undo(taskId: string, forced: string | null): UndoResult {
+    const { store, words } = this.options;
+    try {
+      const task = this.tasks.find(({ id }) => id === taskId);
+      if (!task) throw new Refuse('unexpected');
+      const project = this.projectOf(task.projectId);
+      if (!isEnded(task) || this.runs.has(taskId)) throw new Refuse('undo-running');
+      if ([...this.runs.values()].some((run) => run.writes && overlap(run.path, project.path))) throw new Refuse('undo-busy');
+      // Without the folder every new file would look as if it were already removed.
+      if (!exists(project.path)) throw new Refuse('folder-missing');
+      const chains = chainsOf(store.copies(taskId));
+      const chosen = forced === null ? [...chains.values()] : [chains.get(forced.toLowerCase())].filter((chain) => chain !== undefined);
+      if (forced !== null && chosen.length === 0) throw new Refuse('unexpected');
+      const done: string[] = [];
+      let left = 0;
+      let failed = false;
+      for (const chain of chosen) {
+        const { path } = chain[0];
+        const { state } = stateOf(chain);
+        if (state === 'no-copy' || (state === 'conflict' && forced === null)) {
+          left++;
+          continue;
+        }
+        try {
+          if (state === 'conflict') keepBeside(path, words().besideMark);
+          if (state !== 'same') putBack(chain);
+          store.markUndone(taskId, path);
+          if (state !== 'same') done.push(shortPath(path, project.path));
+        } catch (error) {
+          console.error('A file could not be put back:', error);
+          failed = true;
+        }
+      }
+      if (done.length > 0) {
+        task.notice = [task.notice, words().undone(done)].filter(Boolean).join('\n');
+        store.together(() => {
+          store.saveTask(task);
+          store.saveEntry(taskId, { key: randomUUID(), at: now(), kind: 'undone', files: done });
+        });
+      }
+      this.changed();
+      return failed ? { ok: false, problem: 'undo-failed' } : { ok: true, left };
+    } catch (error) {
+      this.changed();
+      if (error instanceof Refuse) return { ok: false, problem: error.problem };
+      console.error('Edits could not be undone:', error);
+      return { ok: false, problem: 'undo-failed' };
+    }
   }
 
   setLimit(limit: number): void {
@@ -303,7 +384,7 @@ export class Office {
     const project = this.projectOf(task.projectId);
     const run: Run = {
       id: task.id, path: project.path, writes: worker.mode !== 'look', task, project, engine: null, sent: false, sawWork: false, stopping: false,
-      failure: null, questions: new Map(), answered: new Set(), action: null, retry: null, unsaved: new Map(), began: new Map(), idle: false, onIdle: null,
+      failure: null, questions: new Map(), answered: new Set(), reasons: new Map(), action: null, retry: null, unsaved: new Map(), began: new Map(), idle: false, onIdle: null,
     };
     this.runs.set(task.id, run);
     task.mode = worker.mode;
@@ -340,7 +421,8 @@ export class Office {
       return send(task.sessionId, text);
     };
     const waiting = task.unsent;
-    const text = waiting ?? words.goOn;
+    const notice = task.notice ?? null;
+    const text = [notice, waiting ?? words.goOn].filter(Boolean).join('\n\n');
     let received: boolean;
     if (task.sessionId === null) received = await startNew(text);
     else {
@@ -349,7 +431,7 @@ export class Office {
       } catch (error) {
         if (!isLost(error)) throw error;
         this.sessions.delete(task.sessionId);
-        received = await startNew(words.retell(this.options.store.entries(task.id).flatMap((entry) => (entry.kind === 'you' || entry.kind === 'worker' ? [entry.text] : []))));
+        received = await startNew([words.retell(this.options.store.entries(task.id).flatMap((entry) => (entry.kind === 'you' || entry.kind === 'worker' ? [entry.text] : []))), notice].filter(Boolean).join('\n\n'));
       }
     }
     if (!received) {
@@ -359,6 +441,7 @@ export class Office {
     // Kept until now: after a crash before this line the words are sent again, not lost.
     // Something could have been added at the end in the meantime.
     if (waiting !== null) task.unsent = task.unsent?.slice(waiting.length).trim() || null;
+    if (notice !== null) task.notice = null;
     this.save(task);
     if (!this.isCurrent(run)) return;
     run.sent = true;
@@ -386,6 +469,8 @@ export class Office {
       this.becameIdle(run);
       return;
     }
+    // Also after a stop: the edit has happened, and undoing needs to know how the file looked then.
+    if (event.type === 'tool' && (event.status === 'completed' || event.status === 'error')) this.rememberEdit(run, event.callId);
     if (run.stopping) return;
     switch (event.type) {
       case 'status':
@@ -406,6 +491,7 @@ export class Office {
         run.retry = null;
         const { callId, tool, status, input } = event;
         const target = targetOf(input, run.project.path);
+        if (typeof input['description'] === 'string') run.reasons.set(callId, input['description'].slice(0, 300));
         run.action = { tool, target };
         this.write(run, { key: callId, at: now(), kind: 'action', tool, target, status });
         break;
@@ -430,17 +516,63 @@ export class Office {
   private asked(run: Run, event: Extract<EngineEvent, { type: 'permission' }>): void {
     if (run.questions.has(event.id) || run.answered.has(event.id)) return;
     const question = readQuestion(event, run.project.path);
-    const { own } = this.options.places;
-    const refusal = refusalFor(question, run.task.mode ?? 'look', own);
-    if (refusal) {
-      run.answered.add(event.id);
-      const words = this.options.words();
-      this.note(run, question, 'not-allowed');
-      void this.reply(run, question, false, refusal === 'look' ? words.refusedLook : words.refusedPrivate);
-      return;
+    const verdict = this.verdict(run, question);
+    switch (verdict) {
+      case 'look':
+      case 'private': {
+        run.answered.add(event.id);
+        const words = this.options.words();
+        this.note(run, question, 'not-allowed');
+        void this.reply(run, question, false, verdict === 'look' ? words.refusedLook : words.refusedPrivate);
+        return;
+      }
+      case 'allow':
+        void this.allow(run, question, null);
+        return;
+      case 'search':
+        // Nobody can answer it until the folder has been looked through.
+        run.answered.add(event.id);
+        void mayHaveSecrets(question.place).then((secrets) => {
+          if (run.stopping || !this.isCurrent(run)) return;
+          run.answered.delete(event.id);
+          if (secrets) this.show(run, question);
+          else void this.allow(run, question, null);
+        });
+        return;
+      case 'ask':
+        this.show(run, question);
     }
-    run.questions.set(event.id, question);
+  }
+
+  private show(run: Run, question: ReadQuestion): void {
+    run.questions.set(question.id, question);
     this.updateState(run);
+    this.changed();
+  }
+
+  private verdict(run: Run, question: ReadQuestion): ReturnType<typeof decide> {
+    const { mode, grants } = run.task;
+    return decide(question, { mode: mode ?? 'look', grants: grants ?? [], project: run.project.path, own: this.options.places.own });
+  }
+
+  /** The only way to a "yes" for the engine. Without a note the person was not asked. */
+  private async allow(run: Run, question: ReadQuestion, note: 'yes' | 'similar' | null): Promise<void> {
+    run.answered.add(question.id);
+    // The copy comes before the consent. Without it there would be no way back, so the edit is refused.
+    const isSafe = question.kind !== 'edit' || this.copyFiles(run, question);
+    if (!isSafe || note !== null) this.note(run, question, isSafe && note !== null ? note : 'no-copy');
+    await this.reply(run, question, isSafe, this.options.words().refusedNoCopy);
+  }
+
+  private rememberEdit(run: Run, callId: string): void {
+    try {
+      for (const { path, after, callId: ofCopy } of this.options.store.copies(run.id)) {
+        if (ofCopy === callId && after === null) this.options.store.endCopy(run.id, callId, path, printOf(path));
+      }
+    } catch (error) {
+      // Then the file counts as changed by somebody else, and the person decides.
+      console.error('The result of an edit was not remembered:', error);
+    }
   }
 
   private async reply(run: Run, question: ReadQuestion, yes: boolean, explanation: string): Promise<void> {
@@ -458,7 +590,7 @@ export class Office {
   private copyFiles(run: Run, question: ReadQuestion): boolean {
     try {
       if (question.files.length === 0) throw new Error('The engine did not say which file it will change');
-      const copies = copyBeforeEdit(question.files, join(this.options.copiesFolder, run.id));
+      const copies = copyBeforeEdit(question.files, join(this.options.copiesFolder, run.id), question.callId);
       this.options.store.together(() => { for (const copy of copies) this.options.store.saveCopy(run.id, copy); });
       return true;
     } catch (error) {
@@ -598,7 +730,9 @@ export class Office {
     return {
       id, workerId, projectId, title, state, reason, detail, createdAt, startedAt, endedAt,
       wait: state === 'queued' ? this.waits.get(id) ?? null : null,
-      questions: run ? [...run.questions.values()].filter((question) => !run.answered.has(question.id)).map(({ id: questionId, kind, target, diff, diffCut }) => ({ id: questionId, kind, target, diff, diffCut })) : [],
+      questions: run ? [...run.questions.values()].filter((question) => !run.answered.has(question.id)).map(({ id: questionId, kind, target, diff, diffCut, dangers, similar, callId }) => ({
+        id: questionId, kind, target, diff, diffCut, dangers, similar, why: kind === 'command' ? run.reasons.get(callId) ?? '' : '',
+      })) : [],
       action: run && !run.stopping ? run.action : null,
       retry: run && !run.stopping ? run.retry : null,
     };

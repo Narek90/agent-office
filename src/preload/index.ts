@@ -27,6 +27,8 @@ const api: OfficeBridge = {
   continueInterrupted: call('continueInterrupted'),
   stopTask: call('stopTask'),
   answerQuestion: call('answerQuestion'),
+  getChanges: call('getChanges'),
+  undoEdits: call('undoEdits'),
   setLimit: call('setLimit'),
   onOfficeChange: (handler) => {
     // The event object stays here: the page gets only the signal.

@@ -58,9 +58,9 @@ export function ProblemLine({ problem, texts }: { problem: OfficeProblem | null;
 }
 
 /** Asks again before something that cannot be taken back at once. */
-export function Sure({ label, question, yes, texts, onYes }: { label: string; question: string; yes: string; texts: Texts; onYes: () => void }) {
+export function Sure({ label, question, yes, texts, onYes, asButton = false }: { label: string; question: string; yes: string; texts: Texts; onYes: () => void; asButton?: boolean }) {
   const [asking, setAsking] = useState(false);
-  if (!asking) return <button type="button" className="link" onClick={() => { setAsking(true); }}>{label}</button>;
+  if (!asking) return <button type="button" className={asButton ? 'button' : 'link'} onClick={() => { setAsking(true); }}>{label}</button>;
   return (
     <div className="sure" role="group" aria-label={question}>
       <b>{question}</b>

@@ -7,5 +7,6 @@ export function workerWords(t: Texts['worker']): WorkerWords {
     goOn: t.goOn,
     retell: (earlier) => fill(t.retell, { text: earlier.join('\n\n') }),
     refused: t.refused, refusedLook: t.refusedLook, refusedPrivate: t.refusedPrivate, refusedNoCopy: t.refusedNoCopy,
+    undone: (files) => fill(t.undone, { files: files.join(', ') }), besideMark: t.besideMark,
   };
 }

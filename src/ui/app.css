@@ -128,6 +128,30 @@ h1 { font: 600 34px/42px var(--font-title); letter-spacing: -0.04em; }
 .answers button { min-height: 48px; border: 1.5px solid var(--lemon-text); border-radius: var(--radius-control); background: none; color: inherit; font: 600 15px/22px var(--font-text); cursor: pointer; }
 .answers button:hover { background: #fff; }
 
+.answers .whole { grid-column: 1 / -1; }
+.similar { font-size: 14px; line-height: 20px; overflow-wrap: anywhere; }
+.danger-mark { display: flex; align-items: center; gap: 8px; width: fit-content; padding: 4px 12px 4px 8px; border-radius: 14px; background: #fff; color: var(--lemon-danger); font-weight: 600; }
+.dangers { display: grid; gap: 6px; }
+.look { min-height: 48px; border: 0; border-radius: var(--radius-control); background: var(--lemon-text); color: #fff; font: 600 15px/22px var(--font-text); cursor: pointer; }
+.danger-dialog { width: min(660px, calc(100vw - 48px)); max-height: calc(100vh - 48px); padding: 0; overflow: auto; border: 0; border-radius: var(--radius-card); background: var(--card); color: var(--text); --focus: var(--main); }
+.danger-dialog::backdrop { background: rgb(5 20 13 / 65%); }
+.danger-dialog header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 10px; padding: 16px 28px; background: #b3261e; color: #fff; font-size: 16px; }
+.danger-dialog header button { display: grid; place-items: center; width: 32px; height: 32px; margin-left: auto; padding: 0; border: 0; border-radius: 10px; background: none; color: inherit; cursor: pointer; }
+.danger-dialog header button:focus-visible { outline-color: #fff; outline-offset: 0; }
+.danger-body { display: grid; gap: 12px; padding: 20px 28px 24px; }
+.danger-body .dangers { margin-bottom: 8px; color: var(--text); font-weight: 600; }
+.danger-body dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 20px; margin: 0; overflow-wrap: anywhere; }
+.danger-body dt { color: var(--text-muted); }
+.danger-body dd { margin: 0; }
+.danger-dialog.danger-dialog pre { background: var(--page); color: var(--text); }
+.danger-dialog.danger-dialog .field input { border-color: var(--field-border); background: var(--card); color: var(--text); }
+.danger-answers { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; }
+.danger-answers .main-button { flex: 0 1 260px; }
+.danger-line { min-height: 48px; padding: 10px 24px; border: 1.5px solid var(--danger); border-radius: var(--radius-control); background: none; color: var(--danger); font: 600 15px/22px var(--font-text); cursor: pointer; }
+.rows .warning { color: var(--danger); }
+.files .sure { margin-top: 6px; }
+.files ~ .button { width: fit-content; }
+
 /* The team */
 .team { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 28px 16px; }
 .team li { display: grid; justify-items: center; align-content: start; gap: 8px; min-width: 0; text-align: center; overflow-wrap: anywhere; }

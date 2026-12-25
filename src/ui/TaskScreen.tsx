@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { isEnded, type Entry, type TaskDetails } from '../shared/office';
 import { fill, type Texts } from '../shared/texts';
 import { actionWords, Avatar, BackLink, Heading, ProblemLine, reasonWords, StateMark, taskLine, timeOf, whoAndWhere, type ScreenProps } from './parts';
+import { ChangedFiles } from './ChangedFiles';
 import { QuestionCard } from './QuestionCard';
 import { useAction } from './useOffice';
 
@@ -26,7 +27,7 @@ export function TaskScreen({ office, texts, language, go, taskId }: ScreenProps 
   const line = task.reason ? '' : taskLine(task, office, texts);
   const reason = task.reason && reasonWords(task.reason, texts);
   const talk = entries.flatMap((entry) => (entry.kind === 'you' || entry.kind === 'worker' ? [entry] : []));
-  const log = entries.filter((entry) => entry.kind === 'action' || entry.kind === 'answer');
+  const log = entries.filter((entry) => entry.kind === 'action' || entry.kind === 'answer' || entry.kind === 'undone');
   const goOn = (words: string): void => { run(() => window.office.continueTask({ id: taskId, text: words }), () => { setText(''); }); };
 
   return (
@@ -64,6 +65,7 @@ export function TaskScreen({ office, texts, language, go, taskId }: ScreenProps 
               </div>
             ))}
           </section>
+          <ChangedFiles key={`${task.state} ${task.endedAt ?? ''}`} task={task} office={office} texts={texts} />
           {ended && (worker.fired || project.removed ? <p className="note">{worker.fired ? t.fired : t.removed}</p> : (
             <section className="fields">
               {task.state !== 'done' && (
@@ -93,7 +95,8 @@ export function TaskScreen({ office, texts, language, go, taskId }: ScreenProps 
   );
 }
 
-function logWords(entry: Extract<Entry, { kind: 'action' | 'answer' }>, texts: Texts): string {
+function logWords(entry: Extract<Entry, { kind: 'action' | 'answer' | 'undone' }>, texts: Texts): string {
+  if (entry.kind === 'undone') return fill(texts.undo.done, { files: entry.files.join(', ') });
   if (entry.kind === 'answer') return `${texts.questions.answers[entry.answer]}: ${texts.questions.kinds[entry.question]}, ${entry.target}`;
   return actionWords(entry.tool, entry.target, texts) + (entry.status === 'error' ? ` (${texts.actions.failed})` : '');
 }

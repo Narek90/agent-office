@@ -1,87 +1,13 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
-import { rm } from 'node:fs/promises';
-import { homedir, tmpdir } from 'node:os';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join, parse } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Connections } from '../../src/core/connections/connections';
-import { Office } from '../../src/core/office';
+import { describe, expect, it, vi } from 'vitest';
+import type { Connections } from '../../src/core/connections/connections';
 import { Store } from '../../src/core/store';
-import { workerWords } from '../../src/main/worker-words';
-import type { OfficeResult, TaskView, WorkerDraft } from '../../src/shared/office';
 import { texts } from '../../src/shared/texts';
-import { FakeEngine } from './fake-engine';
-
-let root: string;
-let data: string;
-let engines: FakeEngine[];
-let prepare: (engine: FakeEngine) => void;
-let store: Store;
-let connections: Connections;
-let office: Office;
-
-const words = workerWords(texts.ru.worker);
-const saveConnections = (...models: string[]): void => {
-  const model = (id: string) => ({ id, name: id, contextTokens: 100_000, outputTokens: 8_000, price: null });
-  writeFileSync(join(data, 'connections.json'), JSON.stringify({ connections: [{
-    id: 'c', service: 'other', name: 'x', address: 'http://127.0.0.1:9/v1', key: null, problem: null, checkedAt: '', suggested: {}, smallContext: null, models: models.map(model),
-  }] }));
-  connections = new Connections({ file: join(data, 'connections.json'), vault: { available: () => Promise.resolve(false), encrypt: (x) => Promise.resolve(x), decrypt: (x) => Promise.resolve(x) } });
-};
-const open = (limit = 3): void => {
-  store = new Store(join(data, 'office.db'));
-  office = new Office({
-    store, connections, limit, copiesFolder: join(data, 'copies'), words: () => words, onChange: () => undefined,
-    places: { home: homedir(), system: [process.env['SystemRoot'] ?? 'C:\\Windows'], own: [data] },
-    createEngine: () => { const engine = new FakeEngine(); prepare(engine); engines.push(engine); return engine; },
-  });
-};
-
-beforeEach(() => {
-  root = realpathSync.native(mkdtempSync(join(tmpdir(), 'офис тест ')));
-  data = join(root, 'данные');
-  mkdirSync(data);
-  engines = [];
-  prepare = () => undefined;
-  saveConnections('m', 'm2');
-  open();
-});
-afterEach(async () => {
-  await office.close();
-  await rm(root, { recursive: true, force: true, maxRetries: 5 });
-  vi.restoreAllMocks();
-});
-
-const ok = (result: OfficeResult): string => {
-  if (!result.ok) throw new Error(result.problem);
-  return result.id;
-};
-const draft = (changes: Partial<WorkerDraft> = {}): WorkerDraft =>
-  ({ id: null, name: 'Вера', role: 'programmer', instruction: 'Ты программист.', connectionId: 'c', modelId: 'm', mode: 'ask', ...changes });
-const hire = (changes: Partial<WorkerDraft> = {}): string => ok(office.saveWorker(draft(changes)));
-const folder = (name: string): string => {
-  const path = join(root, name);
-  mkdirSync(path, { recursive: true });
-  return ok(office.addProject(path));
-};
-const task = (id: string): TaskView => {
-  const found = office.view().tasks.find((item) => item.id === id);
-  if (!found) throw new Error('No task');
-  return found;
-};
-const give = (workerId: string, projectId: string, text = 'Сделай'): string => ok(office.giveTask({ workerId, projectIds: [projectId], text }));
-const engine = (): FakeEngine => {
-  const last = engines.at(-1);
-  if (!last) throw new Error('No engine');
-  return last;
-};
-const state = (id: string, wanted: string) => vi.waitFor(() => { expect(task(id).state).toBe(wanted); });
-/** The session in which a task with this text works. */
-const session = (text: string): string => {
-  const found = engine().sent.findLast((message) => message.text === text);
-  if (!found) throw new Error('Not sent');
-  return found.sessionId;
-};
-const quiet = () => vi.spyOn(console, 'error').mockImplementation(() => undefined);
+import {
+  connections, data, draft, engine, engines, folder, give, hire, office, ok, onNewEngine, open, quiet, root, saveConnections, session, state, store, task,
+} from './office-setup';
 
 describe('workers', () => {
   it('hires, changes, fires and takes back, and remembers it after a restart', async () => {
@@ -209,7 +135,7 @@ describe('the queue', () => {
 
   it('keeps the folder until the engine has really stopped the old task', async () => {
     let free = (): void => undefined;
-    prepare = (created) => { created.abortGate = new Promise((done) => { free = done; }); };
+    onNewEngine((created) => { created.abortGate = new Promise((done) => { free = done; }); });
     const project = folder('a');
     const worker = hire();
     const first = give(worker, project, 'раз');
@@ -225,7 +151,7 @@ describe('the queue', () => {
 
   it.each(['startGate', 'createGate', 'sendGate'] as const)('can be stopped and continued while it is getting ready (%s)', async (gate) => {
     let free = (): void => undefined;
-    prepare = (created) => { created[gate] = new Promise((done) => { free = done; }); };
+    onNewEngine((created) => { created[gate] = new Promise((done) => { free = done; }); });
     const id = give(hire(), folder('a'), 'раз');
     await vi.waitFor(() => { expect(engines).toHaveLength(1); });
     await new Promise((done) => { setTimeout(done, 20); });
@@ -353,13 +279,13 @@ describe('questions', () => {
       return Promise.resolve();
     });
     // A double click is one answer.
-    expect(await Promise.all([office.answer(id, 'q1', true, ''), office.answer(id, 'q1', true, '')])).toEqual([true, false]);
+    expect(await Promise.all([office.answer(id, 'q1', 'once', ''), office.answer(id, 'q1', 'once', '')])).toEqual([true, false]);
     expect(answer).toHaveBeenCalledExactlyOnceWith('q1', 'once', expect.any(String));
     expect(task(id).state).toBe('waiting');
-    await office.answer(id, 'q2', false, 'Не надо');
+    await office.answer(id, 'q2', 'no', 'Не надо');
     expect(answer).toHaveBeenLastCalledWith('q2', 'reject', 'Не надо');
     expect(task(id).state).toBe('working');
-    expect(await office.answer(id, 'q2', true, '')).toBe(false);
+    expect(await office.answer(id, 'q2', 'once', '')).toBe(false);
   });
 
   it('remembers that a file is new, and copies all files of a patch', async () => {
@@ -369,7 +295,7 @@ describe('questions', () => {
     writeFileSync(old, 'o');
     engine().ask(session('Сделай'), 'q', 'edit', { files: [{ filePath: fresh }, { filePath: old, movePath: moved }], diff: '' });
     expect(task(id).questions[0]?.target).toBe('new.txt\nold.txt\nmoved.txt');
-    await office.answer(id, 'q', true, '');
+    await office.answer(id, 'q', 'once', '');
     expect(store.copies(id).map(({ path, copy }) => [path, copy !== null])).toEqual([[fresh, false], [old, true], [moved, false]]);
   });
 
@@ -380,10 +306,10 @@ describe('questions', () => {
     const s = session('Сделай');
     mkdirSync(join(root, 'a', 'папка'));
     engine().ask(s, 'q1', 'edit', edit(join(root, 'a', 'папка')));
-    await office.answer(id, 'q1', true, '');
+    await office.answer(id, 'q1', 'once', '');
     // The engine named no full path, so it is not known what to copy.
     engine().ask(s, 'q2', 'edit', edit('x.txt'));
-    await office.answer(id, 'q2', true, '');
+    await office.answer(id, 'q2', 'once', '');
     expect(engine().answers.map(({ decision }) => decision)).toEqual(['reject', 'reject']);
     expect(office.details(id)?.entries.filter(({ kind }) => kind === 'answer')).toMatchObject([{ answer: 'no-copy' }, { answer: 'no-copy' }]);
   });
@@ -473,20 +399,20 @@ describe('interruptions', () => {
 
   it('tells when the engine cannot start, and tries again for the next task', async () => {
     quiet();
-    prepare = (created) => { created.startGate = Promise.reject(new Error('no file')); created.startGate.catch(() => undefined); };
+    onNewEngine((created) => { created.startGate = Promise.reject(new Error('no file')); created.startGate.catch(() => undefined); });
     const worker = hire();
     const project = folder('a');
     const first = give(worker, project);
     await state(first, 'error');
     expect(task(first).reason).toBe('engine-failed');
-    prepare = () => undefined;
+    onNewEngine(() => undefined);
     ok(office.continueTask(first, ''));
     await state(first, 'working');
   });
 
   it('closes also while the engine is still starting', async () => {
     let free = (): void => undefined;
-    prepare = (created) => { created.startGate = new Promise((done) => { free = done; }); };
+    onNewEngine((created) => { created.startGate = new Promise((done) => { free = done; }); });
     const id = give(hire(), folder('a'));
     await vi.waitFor(() => { expect(engines).toHaveLength(1); });
     const closed = office.close();

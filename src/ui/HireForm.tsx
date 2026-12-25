@@ -8,7 +8,7 @@ import { useAction } from './useOffice';
 
 interface HireFormProps extends ScreenProps { connections: ConnectionView[]; worker: Worker | null }
 
-const usualMode: Record<Role, Mode> = { programmer: 'ask', reviewer: 'look', tester: 'ask', writer: 'ask', researcher: 'look', custom: 'ask' };
+const usualMode: Record<Role, Mode> = { programmer: 'edit', reviewer: 'look', tester: 'edit', writer: 'edit', researcher: 'look', custom: 'edit' };
 const instructionOf = (role: Role, texts: Texts): string => (role === 'custom' ? '' : texts.roles[role].instruction);
 const modelKey = (connectionId: string, modelId: string): string => JSON.stringify([connectionId, modelId]);
 
@@ -24,7 +24,7 @@ export function HireForm({ office, connections, worker, texts, language, go }: H
   const [role, setRole] = useState<Role>(worker?.role ?? 'programmer');
   const [name, setName] = useState(() => worker?.name ?? t.names.split(', ').find((free) => !office.workers.some((other) => other.name === free)) ?? '');
   const [instruction, setInstruction] = useState(worker?.instruction ?? instructionOf('programmer', texts));
-  const [mode, setMode] = useState<Mode>(worker?.mode ?? 'ask');
+  const [mode, setMode] = useState<Mode>(worker?.mode ?? 'edit');
   const [model, setModel] = useState(() => {
     if (worker) return modelKey(worker.connectionId, worker.modelId);
     return suggestions.find(({ level }) => level === 'regular')?.key ?? [...known][0] ?? '';
@@ -106,6 +106,7 @@ export function HireForm({ office, connections, worker, texts, language, go }: H
             ))}
           </fieldset>
           <p className="hint">{texts.modes.hint}</p>
+          {mode === 'all' && <p className="error" role="status">{texts.modes.allWarning}</p>}
         </div>
         <aside className="card summary">
           <Avatar worker={{ id: worker?.id ?? '', name: name || '?' }} workers={office.workers} large />

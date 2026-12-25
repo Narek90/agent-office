@@ -1,5 +1,5 @@
 import type { ConnectionResult, ConnectionView, NewConnection, PageName } from './connections';
-import type { OfficeResult, OfficeView, TaskDetails, WorkerDraft } from './office';
+import type { Decision, FileChange, OfficeResult, OfficeView, TaskDetails, UndoResult, WorkerDraft } from './office';
 import type { Language } from './texts';
 
 export interface AppInfo {
@@ -31,7 +31,10 @@ export interface OfficeApi {
   continueInterrupted(): Promise<OfficeResult>;
   stopTask(id: string): Promise<OfficeResult>;
   /** False when the question is no longer waiting. */
-  answerQuestion(request: { taskId: string; questionId: string; yes: boolean; text: string }): Promise<boolean>;
+  answerQuestion(request: { taskId: string; questionId: string; decision: Decision; text: string }): Promise<boolean>;
+  getChanges(taskId: string): Promise<FileChange[]>;
+  /** With a path it is one file, even when somebody else has changed it later. */
+  undoEdits(request: { taskId: string; path: string | null }): Promise<UndoResult>;
   setLimit(limit: number): Promise<void>;
 }
 
@@ -64,5 +67,7 @@ export const channels = {
   continueInterrupted: 'office:continue-interrupted',
   stopTask: 'office:stop-task',
   answerQuestion: 'office:answer-question',
+  getChanges: 'office:get-changes',
+  undoEdits: 'office:undo-edits',
   setLimit: 'office:set-limit',
 } as const satisfies Record<keyof OfficeApi, string>;

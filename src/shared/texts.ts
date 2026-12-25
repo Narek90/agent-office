@@ -1,5 +1,5 @@
 import type { Problem, Service } from './connections';
-import type { Mode, OfficeProblem, QuestionKind, Reason, Role, TaskState } from './office';
+import type { Danger, FileChange, Mode, OfficeProblem, QuestionKind, Reason, Role, TaskState } from './office';
 
 /** Every text the user can see lives here, so that adding a language means adding one object. */
 const ru = {
@@ -152,7 +152,10 @@ const ru = {
   modes: {
     look: { name: 'Только смотреть', text: 'Читает файлы и пишет отчёт. Ничего не меняет' },
     ask: { name: 'Спрашивать обо всём', text: 'Каждая правка, команда и сайт с вашего согласия' },
-    hint: 'О сайтах, поиске по файлам и файлах с паролями спросит любой работник.',
+    edit: { name: 'Править файлы самому', text: 'Правки можно отменить. О командах и сайтах спросит. Обычный выбор' },
+    all: { name: 'Делать всё самому', text: 'Сам запускает команды и открывает сайты. Последствия команд отменить нельзя' },
+    hint: 'Об опасных командах, файлах с паролями и выходе из папки работник спросит в любом режиме.',
+    allWarning: 'Программа узнаёт опасные команды по словам и может ошибиться. Выбирайте этот режим для папок, у которых есть запасная копия.',
   },
   give: {
     title: 'Дать задачу',
@@ -212,6 +215,25 @@ const ru = {
     thinking: 'Думает',
     retry: 'Сервис не отвечает. Попытка {count}',
   },
+  undo: {
+    title: 'Изменённые файлы',
+    kinds: { new: 'Новый файл', changed: 'Изменён', deleted: 'Удалён' },
+    states: {
+      same: 'Уже такой, как до задачи',
+      conflict: 'После этой правки файл изменил кто-то ещё или команда. Программа его не тронет, пока вы не решите сами.',
+      'no-copy': 'Копия файла пропала, вернуть его нельзя.',
+    },
+    button: 'Отменить правки',
+    sure: 'Вернуть файлы такими, какими они были до задачи?',
+    yes: 'Да, отменить',
+    note: 'Файлы станут такими, какими были до задачи.',
+    commands: 'Действия команд отменить нельзя.',
+    force: 'Всё равно вернуть',
+    forceSure: 'Вернуть «{name}» к виду до задачи? Нынешняя версия сохранится рядом, под похожим именем.',
+    forceYes: 'Да, вернуть',
+    left: 'Не тронуто файлов: {count}. Решите о каждом отдельно.',
+    done: 'Правки отменены: {files}',
+  },
   actions: {
     read: 'Чтение', list: 'Просмотр папки', glob: 'Поиск файлов', grep: 'Поиск в файлах', write: 'Запись файла', edit: 'Правка файла',
     apply_patch: 'Правка файлов', bash: 'Команда', webfetch: 'Сайт', websearch: 'Поиск в интернете', todowrite: 'План работы', other: 'Действие',
@@ -223,7 +245,7 @@ const ru = {
       search: 'Искать в файлах?', outside: 'Выйти за пределы папки?', other: 'Разрешить действие?',
     },
     texts: {
-      edit: 'Перед правкой программа сохранит копию.',
+      edit: 'Перед правкой программа сохранит копию, её можно будет вернуть.',
       command: 'Действия команды отменить нельзя. Если не понимаете её, ответьте «Нет».',
       site: 'Адрес увидит сайт, а содержимое страницы получит модель.',
       secret: 'В таких файлах бывают пароли и ключи. Содержимое получит сервис модели.',
@@ -235,9 +257,28 @@ const ru = {
     cut: 'Показано только начало: изменений очень много.',
     instead: 'Если нет, что сделать вместо этого?',
     yes: 'Да, один раз',
+    similar: 'Да, и похожие в этой задаче',
     no: 'Нет',
+    similarMeans: {
+      edit: 'Похожие: все правки обычных файлов в этой папке.', command: 'Похожие: команда «{value}».',
+      site: 'Похожие: страницы сайта {value}.', outside: 'Похожие: всё в папке {value}.',
+    },
+    danger: 'Опасная команда',
+    dangerLook: 'Посмотреть и ответить',
+    dangerNote: 'Кнопка «Отменить правки» на команды не действует.',
+    dangers: {
+      delete: 'Может удалить файлы или стереть несохранённую работу. В корзину они не попадут.',
+      send: 'Может отправить файлы в интернет или скачать оттуда программу.',
+      system: 'Меняет Windows, программы или настройки компьютера, а не только проект.',
+      secret: 'Обращается к файлу, где бывают пароли и ключи.',
+      outside: 'Работает с файлами за пределами папки проекта.',
+      hidden: 'По тексту не видно, что она сделает на самом деле.',
+    },
+    who: 'Кто', task: 'Задача', where: 'Где', why: 'Работник объясняет', whole: 'Команда целиком',
+    waits: 'Пока вы не ответите, работник ждёт и команда не выполняется.',
+    close: 'Закрыть без ответа',
     late: 'Этот вопрос уже не ждёт ответа.',
-    answers: { yes: 'Вы разрешили', no: 'Вы отказали', 'not-allowed': 'Программа не разрешила', 'no-copy': 'Правка отклонена: не удалось сохранить копию файла' },
+    answers: { yes: 'Вы разрешили', similar: 'Вы разрешили и похожие', no: 'Вы отказали', 'not-allowed': 'Программа не разрешила', 'no-copy': 'Правка отклонена: не удалось сохранить копию файла' },
     kinds: { edit: 'правка', command: 'команда', site: 'сайт', secret: 'файл с секретами', search: 'поиск', outside: 'выход из папки', other: 'действие' },
   },
   reasons: {
@@ -260,6 +301,9 @@ const ru = {
     'task-text': 'Напишите, что нужно сделать.',
     'task-folder': 'Выберите хотя бы одну папку.',
     'project-removed': 'Эта папка убрана из программы.',
+    'undo-running': 'Сначала дождитесь конца задачи или остановите её.',
+    'undo-busy': 'В этой папке сейчас работает другой работник. Дождитесь его или остановите его задачу.',
+    'undo-failed': 'Не все файлы удалось вернуть. Закройте программы, где они открыты, проверьте место на диске и попробуйте снова.',
     'folder-already': 'Эта папка уже добавлена.',
     'folder-missing': 'Папка не найдена или к ней нет доступа.',
     'folder-unsafe': 'В этой папке или выше неё лежат настройки OpenCode (opencode.json или .opencode). Они могут выполнить чужой код без вопроса, поэтому добавить её нельзя.',
@@ -274,6 +318,10 @@ const ru = {
     system: '{instruction}\n\nТебя зовут {name}. Работай только в папке проекта. Закончи коротким отчётом простыми словами: что сделано и что проверить. Человек, который его прочитает, может не быть программистом. Отвечай на языке задания.',
     look: 'Тебе можно только смотреть: не меняй файлы и не запускай команды. Всё, что нужно изменить, опиши в отчёте.',
     ask: 'Правки файлов, команды и сайты разрешает человек. Если он отказал, не повторяй то же самое.',
+    edit: 'Обычные файлы проекта можно править без вопроса. Команды и сайты разрешает человек. Если он отказал, не повторяй то же самое.',
+    all: 'Можно править файлы, запускать команды и открывать сайты. Об опасном программа спросит человека. Если он отказал, не ищи обходной путь.',
+    undone: 'Человек отменил твои правки, эти файлы снова такие, как до задачи: {files}.',
+    besideMark: 'до отмены',
     goOn: 'Работа была прервана. Проверь, что уже сделано, и продолжи с этого места.',
     retell: 'Прежний разговор потерян. Вот его текст:\n\n{text}\n\nПроверь, что уже сделано, и продолжи.',
     refused: 'Человек не разрешил это действие. Продолжай без него или закончи и объясни, что осталось.',
@@ -296,6 +344,8 @@ ru.modes satisfies Record<Mode, unknown>;
 ru.task.states satisfies Record<TaskState, string>;
 ru.questions.titles satisfies Record<QuestionKind, string>;
 ru.questions.texts satisfies Record<QuestionKind, string>;
+ru.questions.dangers satisfies Record<Danger, string>;
+ru.undo.states satisfies Record<Exclude<FileChange['state'], 'ready'>, string>;
 ru.reasons satisfies Record<Exclude<Reason, Problem>, unknown>;
 ru.officeProblems satisfies Record<OfficeProblem, string>;
 
@@ -449,7 +499,10 @@ const en: Texts = {
   modes: {
     look: { name: 'Only look', text: 'Reads files and writes a report. Changes nothing' },
     ask: { name: 'Ask about everything', text: 'Every edit, command and website needs your consent' },
-    hint: 'Any worker will ask about websites, searching inside files and files with passwords.',
+    edit: { name: 'Edit files alone', text: 'Edits can be undone. Asks about commands and websites. The usual choice' },
+    all: { name: 'Do everything alone', text: 'Runs commands and opens websites alone. What commands do cannot be undone' },
+    hint: 'In any mode the worker asks about dangerous commands, files with passwords and leaving the folder.',
+    allWarning: 'The app recognises dangerous commands by their words and can be wrong. Choose this mode for folders that have a backup.',
   },
   give: {
     title: 'Give a task',
@@ -509,6 +562,25 @@ const en: Texts = {
     thinking: 'Thinking',
     retry: 'The service does not answer. Attempt {count}',
   },
+  undo: {
+    title: 'Changed files',
+    kinds: { new: 'New file', changed: 'Changed', deleted: 'Deleted' },
+    states: {
+      same: 'Already as it was before the task',
+      conflict: 'Somebody else or a command changed this file after the edit. The app will not touch it until you decide.',
+      'no-copy': 'The copy of the file is gone, so it cannot be put back.',
+    },
+    button: 'Undo edits',
+    sure: 'Put the files back as they were before the task?',
+    yes: 'Yes, undo',
+    note: 'The files will be as they were before the task.',
+    commands: 'What commands did cannot be undone.',
+    force: 'Put back anyway',
+    forceSure: 'Put “{name}” back as it was before the task? The present version will be kept beside it under a similar name.',
+    forceYes: 'Yes, put back',
+    left: 'Files not touched: {count}. Decide about each one.',
+    done: 'Edits undone: {files}',
+  },
   actions: {
     read: 'Reading', list: 'Folder contents', glob: 'File search', grep: 'Search inside files', write: 'Writing a file', edit: 'File edit',
     apply_patch: 'File edits', bash: 'Command', webfetch: 'Website', websearch: 'Internet search', todowrite: 'Work plan', other: 'Action',
@@ -520,7 +592,7 @@ const en: Texts = {
       search: 'Search inside files?', outside: 'Leave the folder?', other: 'Allow this action?',
     },
     texts: {
-      edit: 'The app will save a copy before the edit.',
+      edit: 'The app will save a copy before the edit, so it can be undone.',
       command: 'What a command does cannot be undone. If you do not understand it, answer “No”.',
       site: 'The website will see the address, and the model will get the content of the page.',
       secret: 'Such files may hold passwords and keys. The model service will get the content.',
@@ -532,9 +604,28 @@ const en: Texts = {
     cut: 'Only the beginning is shown: there are too many changes.',
     instead: 'If not, what should be done instead?',
     yes: 'Yes, once',
+    similar: 'Yes, and similar ones in this task',
     no: 'No',
+    similarMeans: {
+      edit: 'Similar: all edits of ordinary files in this folder.', command: 'Similar: the command “{value}”.',
+      site: 'Similar: pages of the website {value}.', outside: 'Similar: everything in the folder {value}.',
+    },
+    danger: 'Dangerous command',
+    dangerLook: 'Look and answer',
+    dangerNote: 'The “Undo edits” button does not work for commands.',
+    dangers: {
+      delete: 'It can delete files or erase unsaved work. They will not go to the recycle bin.',
+      send: 'It can send files to the internet or download a program from there.',
+      system: 'It changes Windows, programs or computer settings, not only the project.',
+      secret: 'It uses a file that may hold passwords and keys.',
+      outside: 'It works with files outside the project folder.',
+      hidden: 'Its text does not show what it will really do.',
+    },
+    who: 'Who', task: 'Task', where: 'Where', why: 'The worker explains', whole: 'The whole command',
+    waits: 'Until you answer, the worker waits and the command does not run.',
+    close: 'Close without an answer',
     late: 'This question is no longer waiting for an answer.',
-    answers: { yes: 'You allowed', no: 'You refused', 'not-allowed': 'The app did not allow', 'no-copy': 'Edit refused: the file could not be copied' },
+    answers: { yes: 'You allowed', similar: 'You allowed this and similar ones', no: 'You refused', 'not-allowed': 'The app did not allow', 'no-copy': 'Edit refused: the file could not be copied' },
     kinds: { edit: 'edit', command: 'command', site: 'website', secret: 'file with secrets', search: 'search', outside: 'leaving the folder', other: 'action' },
   },
   reasons: {
@@ -557,6 +648,9 @@ const en: Texts = {
     'task-text': 'Write what needs to be done.',
     'task-folder': 'Choose at least one folder.',
     'project-removed': 'This folder was removed from the app.',
+    'undo-running': 'Wait for the task to finish or stop it first.',
+    'undo-busy': 'Another worker is working in this folder now. Wait for them or stop their task.',
+    'undo-failed': 'Not all files could be put back. Close the programs that have them open, check the free disk space and try again.',
     'folder-already': 'This folder is already added.',
     'folder-missing': 'The folder was not found or cannot be opened.',
     'folder-unsafe': 'This folder or one above it has OpenCode settings (opencode.json or .opencode). They could run foreign code without a question, so it cannot be added.',
@@ -571,6 +665,10 @@ const en: Texts = {
     system: '{instruction}\n\nYour name is {name}. Work only in the project folder. Finish with a short report in plain words: what was done and what to check. The person who reads it may not be a programmer. Answer in the language of the task.',
     look: 'You may only look: do not change files and do not run commands. Describe everything that should be changed in the report.',
     ask: 'A person allows edits, commands and websites. If they refuse, do not try the same thing again.',
+    edit: 'You may edit ordinary project files without asking. A person allows commands and websites. If they refuse, do not try the same thing again.',
+    all: 'You may edit files, run commands and open websites. The program asks a person about dangerous things. If they refuse, do not look for a way around.',
+    undone: 'The person has undone your edits, and these files are again as before the task: {files}.',
+    besideMark: 'before undo',
     goOn: 'The work was interrupted. Check what is already done and go on from there.',
     retell: 'The earlier conversation was lost. Here is its text:\n\n{text}\n\nCheck what is already done and go on.',
     refused: 'The person did not allow this action. Go on without it, or finish and explain what is left.',

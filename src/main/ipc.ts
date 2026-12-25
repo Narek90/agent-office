@@ -2,7 +2,7 @@ import { ipcMain, type IpcMainInvokeEvent } from 'electron';
 import { isUiAddress } from '../core/ui-files';
 import { channels, type AppInfo } from '../shared/api';
 import { isPageName, services, type ConnectionResult, type ConnectionView, type NewConnection, type PageName, type Service } from '../shared/connections';
-import { isLimit, modes, roles, type Mode, type OfficeResult, type OfficeView, type Role, type TaskDetails, type WorkerDraft } from '../shared/office';
+import { decisions, isLimit, modes, roles, type Decision, type FileChange, type Mode, type OfficeResult, type OfficeView, type Role, type TaskDetails, type UndoResult, type WorkerDraft } from '../shared/office';
 import { isLanguage, type Language } from '../shared/texts';
 
 export interface IpcHandlers {
@@ -25,7 +25,9 @@ export interface IpcHandlers {
   continueTask(id: string, text: string): OfficeResult;
   continueInterrupted(): OfficeResult;
   stopTask(id: string): OfficeResult;
-  answerQuestion(taskId: string, questionId: string, yes: boolean, text: string): Promise<boolean>;
+  answerQuestion(taskId: string, questionId: string, decision: Decision, text: string): Promise<boolean>;
+  getChanges(taskId: string): FileChange[];
+  undoEdits(taskId: string, path: string | null): UndoResult;
   setLimit(limit: number): void;
 }
 
@@ -78,9 +80,15 @@ export function registerIpc(handlers: IpcHandlers): void {
   handle(channels.continueInterrupted, () => handlers.continueInterrupted());
   handle(channels.stopTask, (id) => handlers.stopTask(text(id)));
   handle(channels.answerQuestion, (request) => {
-    const { taskId, questionId, yes, text: message } = fields(request);
-    if (typeof yes !== 'boolean') throw new Error('Wrong request');
-    return handlers.answerQuestion(text(taskId), text(questionId), yes, text(message));
+    const { taskId, questionId, decision, text: message } = fields(request);
+    if (!decisions.includes(decision as Decision)) throw new Error('Wrong request');
+    return handlers.answerQuestion(text(taskId), text(questionId), decision as Decision, text(message));
+  });
+  handle(channels.getChanges, (id) => handlers.getChanges(text(id)));
+  handle(channels.undoEdits, (request) => {
+    const { taskId, path } = fields(request);
+    // Only a file that this task has changed is accepted, see Office.undo.
+    return handlers.undoEdits(text(taskId), path === null ? null : text(path, 40_000));
   });
   handle(channels.setLimit, (limit) => {
     if (!isLimit(limit)) throw new Error('Wrong limit');

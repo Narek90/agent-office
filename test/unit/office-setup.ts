@@ -1,0 +1,87 @@
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
+import { homedir, tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, expect, vi } from 'vitest';
+import { Connections } from '../../src/core/connections/connections';
+import { Office } from '../../src/core/office';
+import { Store } from '../../src/core/store';
+import { workerWords } from '../../src/main/worker-words';
+import type { OfficeResult, TaskView, WorkerDraft } from '../../src/shared/office';
+import { texts } from '../../src/shared/texts';
+import { FakeEngine } from './fake-engine';
+
+// The office with an engine without a process, and everything in a temporary folder.
+export let root: string;
+export let data: string;
+export let engines: FakeEngine[];
+let prepare: (engine: FakeEngine) => void;
+/** What happens to each new engine before it starts. */
+export const onNewEngine = (next: typeof prepare): void => { prepare = next; };
+export let store: Store;
+export let connections: Connections;
+export let office: Office;
+
+const words = workerWords(texts.ru.worker);
+export const saveConnections = (...models: string[]): void => {
+  const model = (id: string) => ({ id, name: id, contextTokens: 100_000, outputTokens: 8_000, price: null });
+  writeFileSync(join(data, 'connections.json'), JSON.stringify({ connections: [{
+    id: 'c', service: 'other', name: 'x', address: 'http://127.0.0.1:9/v1', key: null, problem: null, checkedAt: '', suggested: {}, smallContext: null, models: models.map(model),
+  }] }));
+  connections = new Connections({ file: join(data, 'connections.json'), vault: { available: () => Promise.resolve(false), encrypt: (x) => Promise.resolve(x), decrypt: (x) => Promise.resolve(x) } });
+};
+export const open = (limit = 3): void => {
+  store = new Store(join(data, 'office.db'));
+  office = new Office({
+    store, connections, limit, copiesFolder: join(data, 'copies'), words: () => words, onChange: () => undefined,
+    places: { home: homedir(), system: [process.env['SystemRoot'] ?? 'C:\\Windows'], own: [data] },
+    createEngine: () => { const engine = new FakeEngine(); prepare(engine); engines.push(engine); return engine; },
+  });
+};
+
+beforeEach(() => {
+  root = realpathSync.native(mkdtempSync(join(tmpdir(), 'офис тест ')));
+  data = join(root, 'данные');
+  mkdirSync(data);
+  engines = [];
+  prepare = () => undefined;
+  saveConnections('m', 'm2');
+  open();
+});
+afterEach(async () => {
+  await office.close();
+  await rm(root, { recursive: true, force: true, maxRetries: 5 });
+  vi.restoreAllMocks();
+});
+
+export const ok = (result: OfficeResult): string => {
+  if (!result.ok) throw new Error(result.problem);
+  return result.id;
+};
+export const draft = (changes: Partial<WorkerDraft> = {}): WorkerDraft =>
+  ({ id: null, name: 'Вера', role: 'programmer', instruction: 'Ты программист.', connectionId: 'c', modelId: 'm', mode: 'ask', ...changes });
+export const hire = (changes: Partial<WorkerDraft> = {}): string => ok(office.saveWorker(draft(changes)));
+export const folder = (name: string): string => {
+  const path = join(root, name);
+  mkdirSync(path, { recursive: true });
+  return ok(office.addProject(path));
+};
+export const task = (id: string): TaskView => {
+  const found = office.view().tasks.find((item) => item.id === id);
+  if (!found) throw new Error('No task');
+  return found;
+};
+export const give = (workerId: string, projectId: string, text = 'Сделай'): string => ok(office.giveTask({ workerId, projectIds: [projectId], text }));
+export const engine = (): FakeEngine => {
+  const last = engines.at(-1);
+  if (!last) throw new Error('No engine');
+  return last;
+};
+export const state = (id: string, wanted: string) => vi.waitFor(() => { expect(task(id).state).toBe(wanted); });
+/** The session in which a task with this text works. */
+export const session = (text: string): string => {
+  const found = engine().sent.findLast((message) => message.text === text);
+  if (!found) throw new Error('Not sent');
+  return found.sessionId;
+};
+export const quiet = () => vi.spyOn(console, 'error').mockImplementation(() => undefined);
