@@ -129,6 +129,15 @@ describe('model proxy', () => {
     expect(calls).toBe(0);
   });
 
+  it('has counted everything when it has stopped', async () => {
+    const start = 'data: {"type":"message_start","message":{"usage":{"input_tokens":10,"output_tokens":1}}}\n\n';
+    const proxy = await proxyTo(await service((_request, response) => { response.writeHead(200); response.write(start); }));
+    const readers = await Promise.all(Array.from({ length: 5 }, async () => (await ask(proxy)).body?.getReader()));
+    for (const reader of readers) await reader?.read();
+    await proxy.stop();
+    expect(usage).toHaveLength(5);
+  });
+
   it('counts an answer that was cut off, and nothing for an error', async () => {
     const start = 'data: {"type":"message_start","message":{"usage":{"input_tokens":10,"cache_read_input_tokens":5,"cache_creation_input_tokens":7,"output_tokens":1}}}\n\n';
     const proxy = await proxyTo(await service((_request, response) => {

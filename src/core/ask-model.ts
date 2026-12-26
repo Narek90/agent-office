@@ -35,8 +35,6 @@ export async function askModel({ connections, connectionId, model, admit, signal
     throw error instanceof AnswerError || signal.aborted ? error : new AnswerError('service-down');
   } finally {
     await proxy.stop();
-    // The proxy counts a cut-off answer right after its connection has closed.
-    await new Promise((done) => { setImmediate(done); });
   }
 }
 

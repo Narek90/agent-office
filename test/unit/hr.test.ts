@@ -1,10 +1,10 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { readProposal } from '../../src/core/hr';
 import { dayOf } from '../../src/shared/spending';
 import { FakeModel } from '../fake-models/fake-model';
 import type { WorkerDraft } from '../../src/shared/office';
 import { headOf, newcomer, type Rank, type StaffPlace } from '../../src/shared/structure';
-import { draft, engines, hire, office, ok, open, saveConnections, serveAt } from './office-setup';
+import { draft, engines, hire, office, ok, open, saveConnections, serveAt, soon } from './office-setup';
 
 const good = {
   position: 'Юрист', summary: 'Читает договоры.', limits: '', compared: [{ name: 'Судебный юрист', text: 'Ищет слабые места.' }],
@@ -156,21 +156,21 @@ describe('asking the HR agent', () => {
   it('can be cancelled, and the part that was written is still counted', async () => {
     service.play({ text: 'я'.repeat(2_000), delay: 20 });
     const asked = ask();
-    await vi.waitFor(() => { expect(service.requests).toHaveLength(1); });
+    await soon(() => { expect(service.requests).toHaveLength(1); });
     await new Promise((done) => { setTimeout(done, 150); });
     office.cancelAsking();
     expect(await asked).toEqual({ ok: false, problem: null });
-    await vi.waitFor(() => { expect(service.closedEarly).toBe(1); });
+    await soon(() => { expect(service.closedEarly).toBe(1); });
     expect(office.view().hiring).toMatchObject([{ estimated: true }]);
   });
 
   it('a new request replaces the old one, and closing the program ends it', async () => {
     service.play({ hang: true }, { hang: true });
     const first = ask();
-    await vi.waitFor(() => { expect(service.requests).toHaveLength(1); });
+    await soon(() => { expect(service.requests).toHaveLength(1); });
     const second = ask();
     expect(await first).toEqual({ ok: false, problem: null });
-    await vi.waitFor(() => { expect(service.requests).toHaveLength(2); });
+    await soon(() => { expect(service.requests).toHaveLength(2); });
     await office.close();
     expect(await second).toEqual({ ok: false, problem: null });
     expect(await ask()).toEqual({ ok: false, problem: null });

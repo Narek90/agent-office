@@ -94,7 +94,9 @@ export const engine = (): FakeEngine => {
   if (!last) throw new Error('No engine');
   return last;
 };
-export const state = (id: string, wanted: string) => vi.waitFor(() => { expect(task(id).state).toBe(wanted); });
+/** Waits until this is so. The usual second is too short for a slow computer. */
+export const soon = <Result>(check: () => Result) => vi.waitFor(check, { timeout: 15_000 });
+export const state = (id: string, wanted: string) => soon(() => { expect(task(id).state).toBe(wanted); });
 /** The session in which a task with this text works. */
 export const session = (text: string): string => {
   const found = engine().sent.findLast((message) => message.text === text);

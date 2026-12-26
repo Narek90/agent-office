@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Store } from '../../src/core/store';
-import { data, engine, folder, give, hire, office, ok, open, quiet, root, session, state, store, task } from './office-setup';
+import { data, engine, folder, give, hire, office, ok, open, quiet, root, session, state, store, task, soon } from './office-setup';
 
 let place: string;
 let project: string;
@@ -134,7 +134,7 @@ describe('undoing edits', () => {
     put('two.txt', '1');
     done(s, 'one');
     free();
-    await vi.waitFor(() => { expect(office.undo(id, null)).toEqual({ ok: true, left: 1 }); });
+    await soon(() => { expect(office.undo(id, null)).toEqual({ ok: true, left: 1 }); });
     expect([existsSync(at('one.txt')), existsSync(at('two.txt'))]).toEqual([false, true]);
   });
 
@@ -212,7 +212,7 @@ describe('answers', () => {
     await state(id, 'working');
     s = engine().sent.at(-1)?.sessionId ?? '';
     engine().ask(s, 'q5', 'edit', { filepath: at('c') });
-    await vi.waitFor(() => { expect(engine().answers).toMatchObject([{ id: 'q5', decision: 'once' }]); });
+    await soon(() => { expect(engine().answers).toMatchObject([{ id: 'q5', decision: 'once' }]); });
     engine().finish(s);
     const next = give(worker, project, 'два');
     await state(next, 'working');
@@ -227,7 +227,7 @@ describe('answers', () => {
     engine().emit({ type: 'tool', sessionId: s, callId: 'q2', tool: 'bash', status: 'running', input: { command: 'git push', description: 'Отправляю' } });
     engine().ask(s, 'q1', 'bash', { command: 'npm test' });
     engine().ask(s, 'q2', 'bash', { command: 'git push' });
-    await vi.waitFor(() => { expect(engine().answers).toMatchObject([{ id: 'q1', decision: 'once' }]); });
+    await soon(() => { expect(engine().answers).toMatchObject([{ id: 'q1', decision: 'once' }]); });
     expect(task(id).questions).toMatchObject([{ id: 'q2', dangers: ['send'], similar: null, why: 'Отправляю' }]);
     expect(await office.answer(id, 'q2', 'similar', '')).toBe(false);
     expect(await office.answer(id, 'q2', 'no', 'Не отправляй')).toBe(true);
@@ -238,10 +238,10 @@ describe('answers', () => {
     put('x.txt', '');
     const { id, s } = await begin();
     engine().ask(s, 'q1', 'grep', { pattern: 'x' });
-    await vi.waitFor(() => { expect(engine().answers).toMatchObject([{ id: 'q1', decision: 'once' }]); });
+    await soon(() => { expect(engine().answers).toMatchObject([{ id: 'q1', decision: 'once' }]); });
     put('.env', '');
     engine().ask(s, 'q2', 'grep', { pattern: 'x' });
-    await vi.waitFor(() => { expect(task(id).questions).toMatchObject([{ id: 'q2', kind: 'search' }]); });
+    await soon(() => { expect(task(id).questions).toMatchObject([{ id: 'q2', kind: 'search' }]); });
   });
 });
 

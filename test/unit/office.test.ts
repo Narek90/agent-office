@@ -7,6 +7,7 @@ import { Store } from '../../src/core/store';
 import { texts } from '../../src/shared/texts';
 import {
   connections, data, draft, engine, engines, folder, give, hire, news, office, ok, onNewEngine, open, quiet, root, saveConnections, session, state, store, task,
+  soon,
 } from './office-setup';
 
 describe('workers', () => {
@@ -105,13 +106,13 @@ describe('the queue', () => {
     ok(office.giveTask({ workerId: worker, projectIds: [...projects, projects[0] ?? ''], text: 'везде' }));
     const all = office.view().tasks;
     expect(all).toHaveLength(4);
-    await vi.waitFor(() => { expect(engine().sent).toHaveLength(3); });
+    await soon(() => { expect(engine().sent).toHaveLength(3); });
     expect(new Set(engine().sent.map(({ sessionId }) => sessionId)).size).toBe(3);
     expect(engines).toHaveLength(1);
     const waiting = office.view().tasks.filter((item) => item.state === 'queued');
     expect(waiting).toMatchObject([{ projectId: projects[3], wait: { kind: 'limit' } }]);
     engine().finish(engine().sent[0]?.sessionId ?? '');
-    await vi.waitFor(() => { expect(engine().sent).toHaveLength(4); });
+    await soon(() => { expect(engine().sent).toHaveLength(4); });
     office.setLimit(1);
     expect(office.view().tasks.filter((item) => item.state === 'working')).toHaveLength(3);
   });
@@ -166,14 +167,14 @@ describe('the queue', () => {
     await state(fourth, 'working');
     await new Promise((done) => { setTimeout(done, 300); });
     expect(task(second).state).toBe('queued');
-    await vi.waitFor(() => { expect(task(second).state).toBe('working'); }, { timeout: 5_000 });
+    await soon(() => { expect(task(second).state).toBe('working'); });
   });
 
   it.each(['startGate', 'createGate', 'sendGate'] as const)('can be stopped and continued while it is getting ready (%s)', async (gate) => {
     let free = (): void => undefined;
     onNewEngine((created) => { created[gate] = new Promise((done) => { free = done; }); });
     const id = give(hire(), folder('a'), 'раз');
-    await vi.waitFor(() => { expect(engines).toHaveLength(1); });
+    await soon(() => { expect(engines).toHaveLength(1); });
     await new Promise((done) => { setTimeout(done, 20); });
     ok(office.stopTask(id));
     ok(office.continueTask(id, 'и два'));
@@ -278,7 +279,7 @@ describe('the conversation', () => {
     engine().emit({ type: 'status', sessionId, status: 'idle' });
     expect(task(id)).toMatchObject({ state: 'error', reason, detail: message });
     ok(office.continueTask(id, ''));
-    await vi.waitFor(() => { expect(engine().sent.at(-1)?.text).toBe(texts.ru.worker.goOn); });
+    await soon(() => { expect(engine().sent.at(-1)?.text).toBe(texts.ru.worker.goOn); });
   });
 });
 
@@ -341,7 +342,7 @@ describe('questions', () => {
     engine().ask(s, 'q1', 'edit', edit(join(root, 'a', 'x.txt')));
     engine().ask(s, 'q2', 'bash', { command: 'del x' });
     engine().ask(s, 'q3', 'webfetch', { url: 'https://example.com' });
-    await vi.waitFor(() => { expect(engine().answers.map(({ id: q, decision }) => [q, decision])).toEqual([['q1', 'reject'], ['q2', 'reject']]); });
+    await soon(() => { expect(engine().answers.map(({ id: q, decision }) => [q, decision])).toEqual([['q1', 'reject'], ['q2', 'reject']]); });
     expect(task(id)).toMatchObject({ state: 'waiting', questions: [{ kind: 'site', target: 'https://example.com' }] });
   });
 
@@ -434,7 +435,7 @@ describe('interruptions', () => {
     let free = (): void => undefined;
     onNewEngine((created) => { created.startGate = new Promise((done) => { free = done; }); });
     const id = give(hire(), folder('a'));
-    await vi.waitFor(() => { expect(engines).toHaveLength(1); });
+    await soon(() => { expect(engines).toHaveLength(1); });
     const closed = office.close();
     free();
     await closed;

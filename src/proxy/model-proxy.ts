@@ -40,6 +40,8 @@ export class ModelProxy {
   readonly password = randomBytes(32).toString('base64url');
   private readonly server = http.createServer((request, response) => { void this.handle(request, response); });
   private port = 0;
+  /** Answers whose usage is still being read. */
+  private readonly measured = new Set<Promise<void>>();
 
   constructor(private readonly options: ModelProxyOptions) {
     for (const { baseUrl } of options.connections) {
@@ -66,12 +68,14 @@ export class ModelProxy {
     this.port = address.port;
   }
 
+  /** Cut-off answers cost money too, so it ends only when all of them are counted. */
   async stop(): Promise<void> {
     if (!this.server.listening) return;
     await new Promise<void>((resolve) => {
       this.server.close(() => { resolve(); });
       this.server.closeAllConnections();
     });
+    await Promise.all(this.measured);
   }
 
   urlFor(connectionId: string): string {
@@ -138,7 +142,13 @@ export class ModelProxy {
       response.flushHeaders();
       const filter = new SecretFilter(key ?? '');
       if (status >= 400) pipeline(answer, filter, response, () => undefined);
-      else pipeline(answer, new UsageMeter(connection.format, Number(request.headers['content-length'] ?? 0), count), filter, response, () => undefined);
+      else {
+        const meter = new UsageMeter(connection.format, Number(request.headers['content-length'] ?? 0), count);
+        const closed = new Promise<void>((resolve) => { meter.once('close', resolve); });
+        this.measured.add(closed);
+        void closed.then(() => { this.measured.delete(closed); });
+        pipeline(answer, meter, filter, response, () => undefined);
+      }
     });
     upstream.on('error', () => {
       if (response.headersSent) response.destroy();

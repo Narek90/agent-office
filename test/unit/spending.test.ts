@@ -9,7 +9,7 @@ import { UsageMeter, type MeasuredUsage } from '../../src/proxy/usage-meter';
 import { readDollars, readWhole, spentWords } from '../../src/shared/money';
 import { clean, dayOf, limitState, nothing, sum } from '../../src/shared/spending';
 import { texts } from '../../src/shared/texts';
-import { connections, data, engine, folder, give, hire, money, news, office, ok, open, quiet, saveConnections, session, state, store, task } from './office-setup';
+import { connections, data, engine, folder, give, hire, money, news, office, ok, open, quiet, saveConnections, session, state, store, task, soon } from './office-setup';
 
 afterEach(() => { vi.useRealTimers(); });
 const tokens = (input: number, output = 0, cacheRead = 0, cacheWrite = 0) => ({ input, output, cacheRead, cacheWrite });
@@ -139,7 +139,7 @@ describe('limits', () => {
     expect(task(first).state).toBe('working');
     expect(request(session('раз'))).toHaveProperty('refuse');
     expect(task(first)).toMatchObject({ state: 'stopped', reason: 'day-limit' });
-    await vi.waitFor(() => { expect(engine().aborted).toEqual([session('раз')]); });
+    await soon(() => { expect(engine().aborted).toEqual([session('раз')]); });
     // A model on this computer costs nothing and works on.
     use(session('три'), { input: 50 * million });
     expect(task(free).state).toBe('working');
@@ -170,7 +170,7 @@ describe('limits', () => {
     vi.setSystemTime(new Date(2026, 11, 27, 0, 1));
     office.refresh();
     expect(task(id)).toMatchObject({ state: 'stopped', reason: 'day-limit' });
-    await vi.waitFor(() => { ok(office.continueTask(id, '')); });
+    await soon(() => { ok(office.continueTask(id, '')); });
     await state(id, 'working');
     use(session('раз'), { output: 1_000 });
     expect(task(id).spent.map(({ day, cost }) => [day, cost])).toEqual([['2026-12-26', 2], ['2026-12-27', 0.01]]);

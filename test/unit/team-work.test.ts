@@ -1,13 +1,13 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { namesIn, nextMove, readFixes, readPlan } from '../../src/core/team-work';
 import type { Admission } from '../../src/proxy/model-proxy';
 import type { TaskState } from '../../src/shared/office';
 import type { TeamDraft, TeamPart, TeamStep, TeamWork } from '../../src/shared/team-work';
 import { FakeModel } from '../fake-models/fake-model';
-import { data, engine, folder, hire, news, office, ok, open, quiet, root, saveConnections, serveAt, state, task } from './office-setup';
+import { data, engine, folder, hire, news, office, ok, open, quiet, root, saveConnections, serveAt, state, task, soon } from './office-setup';
 
 const step = (changes: Partial<TeamStep> = {}): TeamStep =>
   ({ kind: 'part', workerId: 'w', title: 't', text: 'x', together: false, taskId: null, skipped: false, ...changes });
@@ -99,7 +99,7 @@ describe('the work of a team', () => {
   };
   /** What the worker of this step has received, when it has. */
   const received = async (id: string, index: number) => {
-    await vi.waitFor(() => { expect(task(taskOf(id, index)).state).toBe('working'); });
+    await soon(() => { expect(task(taskOf(id, index)).state).toBe('working'); });
     const message = engine().sent.at(-1);
     if (!message) throw new Error('Not sent');
     return message;
@@ -109,7 +109,7 @@ describe('the work of a team', () => {
     engine().finish(sessionId, words);
     await state(taskOf(id, index), 'done');
   };
-  const reach = (id: string, wanted: TeamWork['state'], problem: string | null = null) => vi.waitFor(() => { expect(team(id)).toMatchObject({ state: wanted, problem }); });
+  const reach = (id: string, wanted: TeamWork['state'], problem: string | null = null) => soon(() => { expect(team(id)).toMatchObject({ state: wanted, problem }); });
   const fail = async (id: string, index: number): Promise<void> => {
     const { sessionId } = await received(id, index);
     engine().emit({ type: 'error', sessionId, kind: 'model', message: 'x' });
@@ -134,7 +134,7 @@ describe('the work of a team', () => {
     // The lead may do everything otherwise, but here it only looks.
     expect(check.instruction).toContain('Тебе можно только смотреть');
     engine().ask(check.sessionId, 'q', 'edit', { filepath: join(root, 'игра', 'a.txt'), diff: '' });
-    await vi.waitFor(() => { expect(engine().answers).toMatchObject([{ id: 'q', decision: 'reject' }]); });
+    await soon(() => { expect(engine().answers).toMatchObject([{ id: 'q', decision: 'reject' }]); });
     expect(news).toEqual([]);
     await finish(id, 2, 'Всё хорошо.');
     await reach(id, 'done');
@@ -160,7 +160,7 @@ describe('the work of a team', () => {
   it('parts that only read go together, others never do', async () => {
     const [one, two] = [hire({ name: 'А', mode: 'look' }), hire({ name: 'Б', mode: 'look' })];
     const id = start({ parts: [part(one, 'раз'), part(two, 'два', { together: true }), part(vera, 'три', { together: true })] });
-    await vi.waitFor(() => { expect(engine().sent).toHaveLength(2); });
+    await soon(() => { expect(engine().sent).toHaveLength(2); });
     expect(team(id).steps.map(({ taskId }) => taskId !== null)).toEqual([true, true, false]);
     for (const { sessionId } of [...engine().sent]) engine().finish(sessionId);
     await received(id, 2);
@@ -201,7 +201,7 @@ describe('the work of a team', () => {
     await received(id, 0);
     ok(office.stopTeam(id));
     await state(taskOf(id, 0), 'stopped');
-    await vi.waitFor(() => { expect(engine().aborted).toHaveLength(1); });
+    await soon(() => { expect(engine().aborted).toHaveLength(1); });
     expect(office.view().tasks).toHaveLength(1);
     expect(team(id)).toMatchObject({ state: 'stopped', problem: null });
     ok(office.resumeTeam(id, false));
@@ -317,13 +317,13 @@ describe('asking the lead and its money', () => {
     use(first, 5_000);
     expect(ask(first)).toHaveProperty('refuse');
     expect(task(taskId(0))).toMatchObject({ state: 'stopped', reason: 'team-limit' });
-    await vi.waitFor(() => { expect(now()?.state).toBe('paused'); });
+    await soon(() => { expect(now()?.state).toBe('paused'); });
     ok(office.resumeTeam(id, false));
     await state(taskId(0), 'working');
     use(first, 5_000);
     // A finished answer is not lost, but the next part does not begin.
     engine().finish(first);
-    await vi.waitFor(() => { expect(now()).toMatchObject({ state: 'paused', problem: 'team-limit' }); });
+    await soon(() => { expect(now()).toMatchObject({ state: 'paused', problem: 'team-limit' }); });
     expect(taskId(1)).toBe('');
     expect(news.map(([kind]) => kind)).toEqual(['limit', 'limit']);
     ok(office.resumeTeam(id, false));
@@ -336,7 +336,7 @@ describe('asking the lead and its money', () => {
     service.play({ text: 'Не знаю' }, { hang: true });
     expect(await ask()).toEqual({ ok: false, problem: 'no-answer' });
     const asked = ask();
-    await vi.waitFor(() => { expect(service.requests).toHaveLength(2); });
+    await soon(() => { expect(service.requests).toHaveLength(2); });
     office.cancelAsking();
     expect(await asked).toEqual({ ok: false, problem: null });
     ok(office.removeProject(place));
