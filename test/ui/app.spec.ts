@@ -95,7 +95,7 @@ test('the error report is shown before it is saved, and exactly that text is sav
   await page.getByRole('button', { name: 'Лицензии' }).click();
   const licenses = await app.evaluate(() => (globalThis as unknown as { opened: string }).opened);
   const text = readFileSync(licenses, 'utf8');
-  for (const name of ['OpenCode', 'ripgrep', 'react', 'electron-updater', 'geologica', 'unbounded']) expect(text).toContain(name);
+  for (const name of ['Copyright (c) 2026 Narek90', 'OpenCode', 'ripgrep', 'react', 'electron-updater', 'geologica', 'unbounded']) expect(text).toContain(name);
 });
 
 test('the window is isolated from the system', async ({ launch }) => {

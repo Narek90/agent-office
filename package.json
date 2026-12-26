@@ -5,7 +5,7 @@
   "private": true,
   "description": "Офис агентов: программа для Windows, в которой ИИ-работники выполняют задачи в ваших папках",
   "author": "Narek90",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "main": "out/main/index.js",
   "engines": {
     "node": ">=24.0.0"

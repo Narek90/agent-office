@@ -31,6 +31,7 @@ const packaged = extractFile(archive, 'LICENSE');
 if (!packaged) throw new Error('The package of ripgrep has no license.');
 const text = (/** @type {Uint8Array} */ data) => Buffer.from(data).toString('utf8');
 const programs = [
+  { title: 'Офис агентов (Agent Office), https://github.com/Narek90/agent-office', text: readFileSync(join(root, 'LICENSE'), 'utf8') },
   { title: `OpenCode ${engine.version}, https://github.com/anomalyco/opencode`, text: text(await get(`https://raw.githubusercontent.com/anomalyco/opencode/v${engine.version}/LICENSE`)) },
   { title: `ripgrep, https://github.com/BurntSushi/ripgrep`, text: text(await get('https://raw.githubusercontent.com/BurntSushi/ripgrep/15.0.0/LICENSE-MIT')) },
   { title: `@vscode/ripgrep ${search.version}`, text: text(packaged) },

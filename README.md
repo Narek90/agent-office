@@ -42,3 +42,7 @@ npm start
 | `npm run icons` | Заново рисует значки из логотипа |
 
 Код: `src/main` (окно и система), `src/preload` (мост), `src/core` (логика без Electron), `src/engines` (движок), `src/proxy` (посредник к моделям), `src/ui` (экраны), `src/shared` (общее и все тексты). Принятые решения записаны в [docs/decisions.md](docs/decisions.md).
+
+## Лицензия
+
+MIT, полный текст в файле [LICENSE](LICENSE). Лицензии чужих программ внутри установщика собраны в [resources/licenses.txt](resources/licenses.txt).
