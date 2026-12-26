@@ -106,7 +106,7 @@ describe('new versions', () => {
 
   it('can be asked again after a failure or when there was nothing new', async () => {
     quiet();
-    const broken = new Updates(source('2.0.0', () => Promise.reject(new Error('no internet'))), () => undefined);
+    const broken = new Updates(source('2.0.0', () => Promise.reject(new Error('net::ERR_INTERNET_DISCONNECTED'))), () => undefined);
     await broken.check();
     expect(broken.state.kind).toBe('failed');
     const from = source(null);
@@ -115,6 +115,20 @@ describe('new versions', () => {
     await updates.check();
     expect(updates.state.kind).toBe('latest');
     expect(from.find).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['net::ERR_INTERNET_DISCONNECTED', 'failed'],
+    ['Unable to find latest version on GitHub, please ensure a production release exists: Error: net::ERR_NAME_NOT_RESOLVED', 'failed'],
+    ['connect ECONNREFUSED 127.0.0.1:443', 'failed'], ['Request timed out', 'failed'],
+    ['No published versions on GitHub', 'unavailable'],
+    ['Cannot find latest.yml in the latest release artifacts: HttpError: 404', 'unavailable'],
+    ['sha512 checksum mismatch', 'unavailable'],
+  ])('blames the internet only when it is guilty: %s', async (message, kind) => {
+    quiet();
+    const updates = new Updates({ find: () => Promise.reject(new Error(message)), download: () => Promise.resolve() }, () => undefined);
+    await updates.check();
+    expect(updates.state.kind).toBe(kind);
   });
 
   it('does nothing in a copy from the source code', async () => {

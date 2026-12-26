@@ -26,6 +26,16 @@ jobs:
       - run: npm ci
       - run: npm run engine
       - run: npm run check
-      - run: npx electron-builder --win --publish always
+      - run: npx electron-builder --win --publish never
+      # electron-builder uploads files side by side and once made two drafts, so the draft is made here, whole or not at all.
+      - name: One draft with all three files
+        shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          $version = $env:GITHUB_REF_NAME.Substring(1)
+          $files = "dist/Office-of-Agents-Setup-$version.exe", "dist/Office-of-Agents-Setup-$version.exe.blockmap", 'dist/latest.yml'
+          foreach ($file in $files) { if (-not (Test-Path $file)) { throw "No file $file" } }
+          gh release create $env:GITHUB_REF_NAME @files --draft --verify-tag --title $version --notes-file docs/whats-new.md
+          exit $LASTEXITCODE

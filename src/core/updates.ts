@@ -7,6 +7,10 @@ export interface UpdateSource {
   download(): Promise<void>;
 }
 
+/** The updater wraps the real reason into its own words, so it is looked for in the whole text. */
+const isOffline = (error: unknown): boolean =>
+  /net::ERR_|ENOTFOUND|EAI_AGAIN|ECONN(REFUSED|RESET|ABORTED)|ENET(UNREACH|DOWN)|EHOSTUNREACH|ETIMEDOUT|timed? ?out/i.test(error instanceof Error ? `${error.message} ${(error as NodeJS.ErrnoException).code ?? ''}` : '');
+
 /** Looks for a new version and downloads it. Installing always waits for the person. */
 export class Updates {
   private now: UpdateState;
@@ -35,7 +39,7 @@ export class Updates {
     } catch (error) {
       // Without internet this is usual, and the next check comes by itself.
       console.error('A new version could not be checked or downloaded:', error instanceof Error ? error.message.slice(0, 300) : error);
-      this.set({ kind: 'failed' });
+      this.set({ kind: isOffline(error) ? 'failed' : 'unavailable' });
     }
   }
 
