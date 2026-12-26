@@ -4,6 +4,7 @@ import type { HrProblem } from '../shared/hr';
 import { dollars, readDollars } from '../shared/money';
 import type { Worker } from '../shared/office';
 import { isDayMoney } from '../shared/spending';
+import { headOf, placesOf } from '../shared/structure';
 import { defaultTeamLimit, longestPart, longestTitle, mostParts, type TeamDraft, type TeamPart } from '../shared/team-work';
 import { fill, texts as allTexts, type Texts } from '../shared/texts';
 import { problemWords } from './HrAgent';
@@ -25,6 +26,10 @@ export function GiveTeam(props: ScreenProps & { connections: ConnectionView[] })
 const isLeader = (worker: Worker, texts: Texts): boolean =>
   Object.values(allTexts).some(({ teamWork }) => new RegExp(teamWork.leaderLike, 'i').test(jobOf(worker, texts)));
 
+/** First the one whom the company has put above the others. */
+const leaderOf = (workers: readonly Worker[], texts: Texts): string => headOf(placesOf(workers))
+  ?? (workers.find(({ rank }) => rank === 'director') ?? workers.find(({ rank }) => rank === 'manager') ?? workers.find((worker) => isLeader(worker, texts)) ?? workers[0])?.id ?? '';
+
 function TaskForm({ office, texts, go, from, onPlan }: ScreenProps & { onPlan: (plan: Plan) => void }) {
   const t = texts.teamWork;
   const workers = office.workers.filter(({ fired }) => !fired);
@@ -32,7 +37,7 @@ function TaskForm({ office, texts, go, from, onPlan }: ScreenProps & { onPlan: (
   const [text, setText] = useDraft('team');
   const [chosenProject, setProject] = useState(projects.length === 1 ? projects[0]?.id ?? '' : '');
   const [out, setOut] = useState<string[]>([]);
-  const [leadId, setLead] = useState(() => (workers.find((worker) => isLeader(worker, texts)) ?? workers[0])?.id ?? '');
+  const [leadId, setLead] = useState(() => leaderOf(workers, texts));
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<HrProblem | null>(null);
   const adding = useAction();

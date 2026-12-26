@@ -389,3 +389,10 @@ details > .hr-list { margin-top: 14px; }
 .goal { max-height: 240px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 .rows.rows li > span.state { flex: none; display: flex; }
 .team-steps { margin: 0; padding: 0; list-style: none; }
+
+/* Who is above whom */
+.structure, .structure ul { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.structure ul { margin: 12px 0 0 17px; padding-left: 22px; border-left: 2px solid var(--selected); }
+details > .structure { margin-top: 14px; }
+.structure p { display: flex; align-items: center; gap: 12px; min-width: 0; overflow-wrap: anywhere; }
+.structure small { display: block; font-size: 14px; line-height: 20px; color: var(--text-muted); }

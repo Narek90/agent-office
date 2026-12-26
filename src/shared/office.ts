@@ -1,5 +1,6 @@
 import type { Problem } from './connections';
 import type { DaySpent, SpendingLimits } from './spending';
+import type { Rank, StaffPlace } from './structure';
 import type { TeamWork } from './team-work';
 
 export const roles = ['programmer', 'reviewer', 'tester', 'writer', 'researcher', 'custom'] as const;
@@ -21,10 +22,18 @@ export interface Worker {
   mode: Mode;
   /** Kept with the history, and can be taken back. */
   fired: boolean;
+  /** Workers of older versions have neither. */
+  rank?: Rank;
+  /** Who oversees its work. */
+  managerId?: string | null;
 }
 
 /** Without an id it is a new worker. */
-export interface WorkerDraft extends Omit<Worker, 'id' | 'fired'> { id: string | null }
+export interface WorkerDraft extends Omit<Worker, 'id' | 'fired'> {
+  id: string | null;
+  /** New places of the others, which the person has accepted together with this worker. "newcomer" is this worker. */
+  others?: StaffPlace[];
+}
 
 export interface Project {
   id: string;
@@ -137,7 +146,7 @@ export interface OfficeView {
 
 export interface TaskDetails { task: TaskView; entries: Entry[] }
 
-export type OfficeProblem = 'not-saved' | 'day-limit' | 'worker-name' | 'worker-model' | 'worker-fired' | 'task-text' | 'task-folder' | 'project-removed'
+export type OfficeProblem = 'not-saved' | 'day-limit' | 'worker-name' | 'worker-manager' | 'worker-model' | 'worker-fired' | 'task-text' | 'task-folder' | 'project-removed'
   | 'undo-running' | 'undo-busy' | 'undo-failed' | 'team-limit' | 'team-workers' | 'team-part' | 'folder-already' | 'folder-missing' | 'folder-unsafe' | 'folder-disk' | 'folder-home' | 'folder-system' | 'unexpected';
 
 export type OfficeResult = { ok: true; id: string } | { ok: false; problem: OfficeProblem };

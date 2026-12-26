@@ -6,6 +6,7 @@ import type { HrRequest, HrResult } from '../shared/hr';
 import { decisions, isLimit, modes, roles, type Decision, type FileChange, type Mode, type OfficeResult, type OfficeView, type Role, type TaskDetails, type UndoResult, type WorkerDraft } from '../shared/office';
 import { isTheme, newsKinds, readNotifications, type Notifications, type Theme } from '../shared/settings';
 import { isDayMoney, isTaskTokens, type SpendingLimits } from '../shared/spending';
+import { ranks, type Rank } from '../shared/structure';
 import { mostParts, type PlanRequest, type PlanResult, type TeamDraft } from '../shared/team-work';
 import { isLanguage, type Language } from '../shared/texts';
 import type { UpdateState } from '../shared/updates';
@@ -77,11 +78,12 @@ export function registerIpc(handlers: IpcHandlers): void {
   handle(channels.getOffice, () => handlers.getOffice());
   handle(channels.getTask, (id) => handlers.getTask(text(id)));
   handle(channels.saveWorker, (request) => {
-    const { id, name, role, position, instruction, connectionId, modelId, mode } = fields(request);
+    const { id, name, role, position, instruction, connectionId, modelId, mode, others } = fields(request);
+    if (!Array.isArray(others) || others.length > 1_000) throw new Error('Wrong request');
     if (!roles.includes(role as Role) || !modes.includes(mode as Mode)) throw new Error('Wrong request');
     return handlers.saveWorker({
       id: id === null ? null : text(id), name: text(name), role: role as Role, position: text(position), instruction: text(instruction, long),
-      connectionId: text(connectionId), modelId: text(modelId), mode: mode as Mode,
+      connectionId: text(connectionId), modelId: text(modelId), mode: mode as Mode, ...readPlace(request), others: others.map((other) => ({ workerId: text(fields(other)['workerId']), ...readPlace(other) })),
     });
   });
   handle(channels.askHr, (request) => {
@@ -165,6 +167,12 @@ const long = 20_000;
 function fields(value: unknown): Record<string, unknown> {
   if (typeof value !== 'object' || value === null) throw new Error('Wrong request');
   return value as Record<string, unknown>;
+}
+
+function readPlace(value: unknown): { rank: Rank; managerId: string | null } {
+  const { rank, managerId } = fields(value);
+  if (!ranks.includes(rank as Rank)) throw new Error('Wrong request');
+  return { rank: rank as Rank, managerId: managerId === null ? null : text(managerId) };
 }
 
 function text(value: unknown, longest = 5_000): string {

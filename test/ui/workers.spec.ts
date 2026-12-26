@@ -379,9 +379,13 @@ test('the HR agent studies a position and fills in the form, and the person hire
     compared: [{ name: 'Главный бухгалтер', text: 'Проверяет каждую сумму дважды.' }, { name: 'Аудитор', text: 'Ищет расхождения.' }],
     stack: [{ name: 'CSV', text: 'Открывается в Excel.' }, { name: '<b>PowerShell</b>', text: 'Быстро считает итоги.' }],
     instruction: 'Ты бухгалтер. Сверяй итоги.', mode: 'edit', level: 'economy',
+    rank: 'specialist', manager: 1, why: 'Он отвечает за отчёты и заметит ошибку в суммах.', company: [{ worker: 1, rank: 'director', manager: null }],
   };
   const { app, page } = await open();
   await connect(page);
+  await page.getByLabel('Имя').fill('Глеб');
+  await page.getByRole('button', { name: 'Нанять', exact: true }).click();
+  await page.getByRole('button', { name: 'Нанять работника' }).click();
   const hr = page.getByRole('region', { name: 'Агент по кадрам' });
   await hr.getByRole('button', { name: 'Подобрать' }).click();
   await expect(hr.getByRole('alert')).toHaveText('Напишите, кто вам нужен.');
@@ -413,10 +417,25 @@ test('the HR agent studies a position and fills in the form, and the person hire
   await expect(page.getByLabel('Инструкция')).toHaveValue('Ты бухгалтер. Сверяй итоги.');
   await expect(page.getByRole('radio', { name: 'Править файлы самому' })).toBeChecked();
   await expect(page.getByRole('radio', { name: 'Экономная' })).toBeChecked();
+  // The agent has studied the company: the person sees who will be where, and may change it.
+  await expect(hr.getByText('Руководить будет Глеб. Он отвечает за отчёты и заметит ошибку в суммах.')).toBeVisible();
+  await expect(page.getByLabel('Кто руководит работником').locator('option:checked')).toHaveText('Глеб, Программист');
+  const tree = page.locator('.structure').first();
+  await expect(tree).toContainText('Директор, Программист');
+  await page.getByLabel('Изменить места остальных').uncheck();
+  await expect(tree).not.toContainText('Директор');
+  await page.getByLabel('Изменить места остальных').check();
   await hr.getByText('Кого агент сравнил').click();
   await photographer(app, page, info)('hr');
   await page.getByRole('button', { name: 'Нанять', exact: true }).click();
   await expect(page.getByRole('listitem', { name: 'Вера' })).toContainText('Бухгалтер');
+  await expect(page.getByRole('listitem', { name: 'Вера' })).toContainText('Руководит: Глеб');
+  await page.getByText('Структура компании').click();
+  await expect(page.locator('.structure')).toContainText('Директор, Программист');
+  await photographer(app, page, info)('structure');
+  // The one above the others is offered as the leader of the team.
+  await page.getByRole('button', { name: 'Дать задачу команде' }).click();
+  await expect(page.getByLabel('Кто руководит').locator('option:checked')).toHaveText('Глеб, Программист');
 });
 
 test('a team gets one task: a plan that the person changes, the parts one after another, a failure and the check of the leader', async ({ open, fake, work, data }, info) => {

@@ -24,12 +24,12 @@ Answer with one JSON object and nothing else:
 
 Write titles and texts in the language of the task.`;
 
-export type PlanWorker = Pick<Worker, 'id' | 'name' | 'instruction' | 'mode'> & { job: string };
+export type PlanWorker = Pick<Worker, 'id' | 'name' | 'instruction' | 'mode' | 'rank'> & { job: string; overseer: string };
 
 /** Asks the model of the lead once. Nothing starts from it: the person reads the plan first. */
 export async function makePlan(question: ModelQuestion, workers: readonly PlanWorker[], names: readonly string[], text: string): Promise<TeamPart[]> {
-  const team = workers.map(({ name, job, mode, instruction }, index) => (
-    `${String(index + 1)}. ${name}, ${job}${mode === 'look' ? ' (only reads)' : ''}. ${instruction.replace(/\s+/g, ' ').slice(0, 500)}`));
+  const team = workers.map(({ name, job, rank, overseer, mode, instruction }, index) => (
+    `${String(index + 1)}. ${name}, ${job}${rank && rank !== 'specialist' ? `, ${rank}` : ''}${overseer ? `, overseen by ${overseer}` : ''}${mode === 'look' ? ' (only reads)' : ''}. ${instruction.replace(/\s+/g, ' ').slice(0, 500)}`));
   return readPlan(await askModel(question, system, [
     `Workers:\n${team.join('\n')}`, `Files in the folder:\n${names.length > 0 ? names.join('\n') : '(empty)'}`, `Task of the person:\n${text}`,
   ].join('\n\n')), workers);

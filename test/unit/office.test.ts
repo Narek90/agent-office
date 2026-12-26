@@ -13,7 +13,7 @@ describe('workers', () => {
   it('hires, changes, fires and takes back, and remembers it after a restart', async () => {
     const id = hire();
     hire({ id, name: ' Вера П. ', mode: 'look' });
-    expect(office.view().workers).toEqual([{ ...draft(), id, name: 'Вера П.', mode: 'look', fired: false }]);
+    expect(office.view().workers).toEqual([{ ...draft(), id, name: 'Вера П.', mode: 'look', fired: false, rank: 'specialist', managerId: null }]);
     ok(office.fireWorker(id));
     await office.close();
     open();

@@ -1,5 +1,6 @@
 import type { Level } from './connections';
 import type { Mode, OfficeProblem, Reason } from './office';
+import type { Rank, StaffPlace } from './structure';
 
 /** What the HR agent offers for a position. The person reads and changes it before hiring. */
 export interface HrProposal {
@@ -15,6 +16,13 @@ export interface HrProposal {
   /** Never "all": such freedom is given only by the person. */
   mode: Exclude<Mode, 'all'>;
   level: Level;
+  /** Its place in the company. */
+  rank: Rank;
+  managerId: string | null;
+  /** Why this one oversees it, in plain words. */
+  why: string;
+  /** The whole company with the new worker in it, who is called "newcomer" there. */
+  company: StaffPlace[];
 }
 
 export interface HrRequest { position: string; connectionId: string; modelId: string }

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { problems, type ConnectionView, type Level, type Problem } from '../shared/connections';
 import { longestPosition, type HrProblem, type HrProposal } from '../shared/hr';
-import type { OfficeProblem, Reason } from '../shared/office';
+import type { OfficeProblem, Reason, Worker } from '../shared/office';
 import { fill, type Language, type Texts } from '../shared/texts';
 import { ModelSelect } from './HireForm';
 import { reasonWords } from './parts';
@@ -10,6 +10,7 @@ interface HrAgentProps {
   suggestions: { key: string; level: Level }[];
   known: ReadonlySet<string>;
   connections: ConnectionView[];
+  workers: readonly Worker[];
   texts: Texts;
   language: Language;
   /** Also gets the model that was asked. */
@@ -17,7 +18,7 @@ interface HrAgentProps {
 }
 
 /** Studies a position once, when the person asks, and fills in the form of a new worker. */
-export function HrAgent({ suggestions, known, connections, texts, language, onReady }: HrAgentProps) {
+export function HrAgent({ suggestions, known, connections, workers, texts, language, onReady }: HrAgentProps) {
   const t = texts.hr;
   const [position, setPosition] = useState('');
   const [model, setModel] = useState(() => (suggestions.find(({ level }) => level === 'strong') ?? suggestions[0])?.key ?? [...known][0] ?? '');
@@ -45,6 +46,7 @@ export function HrAgent({ suggestions, known, connections, texts, language, onRe
     }, () => { end(); setProblem('unexpected'); });
   };
 
+  const manager = workers.find(({ id }) => id === proposal?.managerId);
   return (
     <section className="card hr" aria-labelledby="hr-title">
       <div className="card-head"><h2 id="hr-title">{t.title}</h2><p className="hint">{t.lead}</p></div>
@@ -72,6 +74,7 @@ export function HrAgent({ suggestions, known, connections, texts, language, onRe
         <>
           {proposal.summary && <p>{proposal.summary}</p>}
           {proposal.limits && <p className="warning-note"><b>{t.limits}</b> {proposal.limits}</p>}
+          {proposal.company.length > 1 && <p><b>{manager ? fill(texts.structure.chosen, { name: manager.name }) : texts.structure.noOne}</b> {proposal.why}</p>}
           {proposal.stack.length > 0 && <div><h3>{t.stack}</h3><Pairs items={proposal.stack} /></div>}
           {proposal.compared.length > 0 && <details><summary>{t.compared}</summary><Pairs items={proposal.compared} /></details>}
           <p className="hint">{t.source}</p>

@@ -10,6 +10,7 @@ import type { ModelInfo, Price } from '../shared/connections';
 import { hiring, longestPosition, type HrProblem, type HrRequest, type HrResult } from '../shared/hr';
 import { longestPart, longestTitle, mostParts, planning, type PlanRequest, type PlanResult, type StepKind, type TeamDraft, type TeamStep, type TeamWork } from '../shared/team-work';
 import type { NewsKind } from '../shared/settings';
+import { isSound, newcomer, placesOf, ranks, type StaffPlace } from '../shared/structure';
 import { limitState, sum, tokensOf, type SpendingLimits } from '../shared/spending';
 import type { Admission } from '../proxy/model-proxy';
 import type { MeasuredUsage } from '../proxy/usage-meter';
@@ -17,7 +18,7 @@ import type { Connections } from './connections/connections';
 import { EngineRoom, type EngineSettings } from './engine-room';
 import { copyBeforeEdit, exists, printOf } from './file-copies';
 import { AnswerError, type ModelQuestion } from './ask-model';
-import { askHr } from './hr';
+import { askHr, type StaffMember } from './hr';
 import { checkNewProject, checkProject, FolderError, overlap, type PrivatePlaces } from './folders';
 import { isFree } from './spending/cost';
 import { Spending } from './spending/spending';
@@ -175,10 +176,39 @@ export class Office {
       if (!this.modelOf(draft)) throw new Refuse('worker-model');
       const known = draft.id === null ? null : this.workerOf(draft.id);
       const { role, connectionId, modelId, mode } = draft;
-      this.putWorker({
-        id: known?.id ?? randomUUID(), name, role, ...(role === 'custom' ? { position: (draft.position ?? '').trim().slice(0, longestPosition) } : {}), instruction: draft.instruction.trim(), connectionId, modelId, mode, fired: known?.fired ?? false,
-      });
-      return known?.id ?? this.workers.at(-1)?.id ?? '';
+      const id = known?.id ?? randomUUID();
+      const { places, own } = this.placesAfter(draft, id);
+      const worker: Worker = {
+        id, name, role, ...(role === 'custom' ? { position: (draft.position ?? '').trim().slice(0, longestPosition) } : {}), instruction: draft.instruction.trim(), connectionId, modelId, mode, fired: known?.fired ?? false,
+        rank: own.rank, managerId: own.managerId,
+      };
+      this.putWorkers([...this.moved(places.filter(({ workerId }) => workerId !== id)), worker]);
+      return id;
+    });
+  }
+
+  /** The company as it will be when this worker is saved. A person can be overseen only by somebody who works here, and nobody by themselves. */
+  private placesAfter(draft: WorkerDraft, id: string): { places: StaffPlace[]; own: StaffPlace } {
+    const known = this.workers.find((worker) => worker.id === id);
+    const own: StaffPlace = { workerId: id, rank: draft.rank ?? known?.rank ?? 'specialist', managerId: (draft.managerId === undefined ? known?.managerId : draft.managerId) ?? null };
+    const changed = new Map((draft.others ?? []).map((place) => [place.workerId, { ...place, managerId: place.managerId === newcomer ? id : place.managerId }]));
+    const present = placesOf(this.workers).filter(({ workerId }) => workerId !== id);
+    // Somebody could have been fired since the proposal was made.
+    const isHere = (managerId: string | null): boolean => managerId === null || managerId === id || present.some(({ workerId }) => workerId === managerId);
+    const places = [...present.map((place) => {
+      const next = changed.get(place.workerId);
+      return next && isHere(next.managerId) ? next : place;
+    }), own];
+    if (!places.every(({ rank }) => ranks.includes(rank))) throw new Refuse('unexpected');
+    if (!isSound(places)) throw new Refuse('worker-manager');
+    return { places, own };
+  }
+
+  /** Only those whose place is really different. */
+  private moved(places: readonly StaffPlace[]): Worker[] {
+    return places.flatMap(({ workerId, rank, managerId }) => {
+      const worker = this.workerOf(workerId);
+      return (worker.rank ?? 'specialist') === rank && (worker.managerId ?? null) === managerId ? [] : [{ ...worker, rank, managerId }];
     });
   }
 
@@ -189,8 +219,16 @@ export class Office {
     if (position === '') return refuse('position');
     const model = this.modelOf({ connectionId, modelId });
     if (!model) return refuse('worker-model');
-    const asked = await this.ask(hiring, connectionId, model, (question) => askHr(question, position, this.options.words().hrLanguage));
+    const asked = await this.ask(hiring, connectionId, model, (question) => askHr(question, position, this.options.words().hrLanguage, this.staff()));
     return asked.ok ? { ok: true, proposal: asked.answer } : asked;
+  }
+
+  /** Everybody who works now, as the HR agent sees them. */
+  private staff(): StaffMember[] {
+    return placesOf(this.workers).map((place) => {
+      const worker = this.workerOf(place.workerId);
+      return { ...place, name: worker.name, job: this.options.words().job(worker), instruction: worker.instruction };
+    });
   }
 
   /** The lead only offers a plan. The person reads it, changes it and starts it. */
@@ -208,7 +246,7 @@ export class Office {
       if (!model) return { ok: false, problem: 'no-model' };
       checkProject(project.path);
       const asked = await this.ask(planning, lead.connectionId, model, (question) => (
-        makePlan(question, workers.map((worker) => ({ ...worker, job: this.options.words().job(worker) })), namesIn(project.path), text)));
+        makePlan(question, workers.map((worker) => ({ ...worker, job: this.options.words().job(worker), overseer: workers.find(({ id }) => id === worker.managerId)?.name ?? '' })), namesIn(project.path), text)));
       return asked.ok ? { ok: true, parts: asked.answer } : asked;
     } catch (error) {
       if (error instanceof Refuse || error instanceof FolderError) return { ok: false, problem: error.problem };
@@ -308,7 +346,10 @@ export class Office {
   /** Stops the worker's tasks. Files and history stay. */
   fireWorker(id: string): OfficeResult {
     return this.attempt(() => {
-      this.putWorker({ ...this.workerOf(id), fired: true });
+      const worker = this.workerOf(id);
+      // Nobody is left without an overseer: the next one above takes them.
+      const under = this.workers.filter(({ managerId }) => managerId === id).map((other) => ({ ...other, managerId: worker.managerId ?? null }));
+      this.putWorkers([...under, { ...worker, fired: true }]);
       this.stopAll((task) => task.workerId === id, 'fired');
       return id;
     });
@@ -316,7 +357,7 @@ export class Office {
 
   returnWorker(id: string): OfficeResult {
     return this.attempt(() => {
-      this.putWorker({ ...this.workerOf(id), fired: false });
+      this.putWorkers([{ ...this.workerOf(id), fired: false }]);
       return id;
     });
   }
@@ -1120,9 +1161,10 @@ export class Office {
     return found;
   }
 
-  private putWorker(worker: Worker): void {
-    this.options.store.saveWorker(worker);
-    this.workers = put(this.workers, worker);
+  /** All of them or nobody: half of a company would make no sense. */
+  private putWorkers(workers: readonly Worker[]): void {
+    this.options.store.together(() => { for (const worker of workers) this.options.store.saveWorker(worker); });
+    this.workers = workers.reduce(put<Worker>, this.workers);
   }
 
   private putProject(project: Project): void {

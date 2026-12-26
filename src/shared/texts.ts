@@ -1,3 +1,4 @@
+import type { Rank } from './structure';
 import type { Problem, Service } from './connections';
 import type { HistoryState, Period } from './history';
 import type { Danger, FileChange, Mode, OfficeProblem, QuestionKind, Reason, Role, TaskState } from './office';
@@ -148,7 +149,7 @@ const ru = {
   },
   hr: {
     title: 'Агент по кадрам',
-    lead: 'Назовите любую должность. Агент сравнит, как работают разные специалисты, подберёт инструменты и заполнит форму ниже. Нанимаете всё равно вы.',
+    lead: 'Назовите любую должность. Агент сравнит, как работают разные специалисты, подберёт инструменты, изучит структуру компании и решит, кто будет руководить новым работником. Нанимаете всё равно вы.',
     position: 'Кто вам нужен?',
     example: 'Например: бухгалтер, дизайнер сайтов, юрист по договорам',
     model: 'Модель агента по кадрам',
@@ -164,6 +165,21 @@ const ru = {
     source: 'Агент опирается на знания модели и не ищет в интернете, поэтому может ошибаться.',
     needPosition: 'Напишите, кто вам нужен.',
     noAnswer: 'Модель ответила непонятно. Попробуйте ещё раз или выберите модель посильнее.',
+  },
+  structure: {
+    title: 'Структура компании',
+    place: 'Место в компании',
+    rank: 'Уровень',
+    ranks: { director: 'Директор', manager: 'Менеджер', specialist: 'Специалист' },
+    overseer: 'Кто руководит работником',
+    nobody: 'Никто',
+    hint: 'Руководителя программа предложит, когда вы даёте задачу команде. Он составит план и проверит результат.',
+    under: 'Руководит: {name}',
+    others: 'Изменить места остальных, как предлагает агент',
+    othersHint: 'Изменится мест: {count}. Ниже видно, что получится.',
+    fresh: 'новый',
+    chosen: 'Руководить будет {name}.',
+    noOne: 'Отдельный руководитель не нужен.',
   },
   roles: {
     programmer: { name: 'Программист', text: 'Делает и чинит сайты, программы, таблицы', instruction: 'Ты программист. Меняй только то, о чём просят. Пиши простой код. После работы коротко объясни, что изменилось и как это проверить.' },
@@ -390,6 +406,7 @@ const ru = {
     'day-limit': 'Лимит на день исчерпан. Увеличьте его в настройках или продолжите завтра.',
     'worker-name': 'Напишите имя работника.',
     'worker-model': 'Выберите модель.',
+    'worker-manager': 'Такого руководителя выбрать нельзя: он уволен или сам подчиняется этому работнику. Выберите другого.',
     'worker-fired': 'Этот работник уволен. Верните его или выберите другого.',
     'task-text': 'Напишите, что нужно сделать.',
     'task-folder': 'Выберите хотя бы одну папку.',
@@ -605,6 +622,7 @@ export type Texts = typeof ru;
 ru.connect.services satisfies Record<Service, unknown>;
 ru.problems satisfies Record<Problem, unknown>;
 ru.roles satisfies Record<Role, unknown>;
+ru.structure.ranks satisfies Record<Rank, string>;
 ru.modes satisfies Record<Mode, unknown>;
 ru.task.states satisfies Record<TaskState, string>;
 ru.questions.titles satisfies Record<QuestionKind, string>;
@@ -763,7 +781,7 @@ const en: Texts = {
   },
   hr: {
     title: 'HR agent',
-    lead: 'Name any position. The agent compares how different professionals work, chooses the tools and fills in the form below. You still do the hiring.',
+    lead: 'Name any position. The agent compares how different professionals work, chooses the tools, studies the structure of the company and decides who will oversee the new worker. You still do the hiring.',
     position: 'Who do you need?',
     example: 'For example: accountant, web designer, contract lawyer',
     model: 'Model of the HR agent',
@@ -779,6 +797,21 @@ const en: Texts = {
     source: 'The agent relies on what the model knows and does not search the internet, so it can be wrong.',
     needPosition: 'Write who you need.',
     noAnswer: 'The answer of the model was not clear. Try again or choose a stronger model.',
+  },
+  structure: {
+    title: 'Structure of the company',
+    place: 'Place in the company',
+    rank: 'Level',
+    ranks: { director: 'Director', manager: 'Manager', specialist: 'Specialist' },
+    overseer: 'Who oversees the worker',
+    nobody: 'Nobody',
+    hint: 'The app suggests the leader when you give the team a task. The leader makes the plan and checks the result.',
+    under: 'Overseen by {name}',
+    others: 'Change the places of the others as the agent suggests',
+    othersHint: 'Places that will change: {count}. You can see the result below.',
+    fresh: 'new',
+    chosen: '{name} will oversee this worker.',
+    noOne: 'No separate overseer is needed.',
   },
   roles: {
     programmer: { name: 'Programmer', text: 'Makes and repairs websites, programs, spreadsheets', instruction: 'You are a programmer. Change only what you are asked to. Write simple code. After the work, explain briefly what has changed and how to check it.' },
@@ -1004,6 +1037,7 @@ const en: Texts = {
     'day-limit': 'The limit for a day is reached. Raise it in the settings or go on tomorrow.',
     'worker-name': 'Type a name for the worker.',
     'worker-model': 'Choose a model.',
+    'worker-manager': 'This overseer cannot be chosen: they are fired or are overseen by this worker themselves. Choose another one.',
     'worker-fired': 'This worker is fired. Take them back or choose another one.',
     'task-text': 'Write what needs to be done.',
     'task-folder': 'Choose at least one folder.',

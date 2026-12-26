@@ -7,6 +7,8 @@ import { Icon } from './Icon';
 import { MoneyNote, spentToday } from './Money';
 import { Avatar, Heading, jobOf, ProblemLine, StateMark, StopButton, Sure, taskLine, timeOf, whoAndWhere, type ScreenProps } from './parts';
 import { QuestionCard } from './QuestionCard';
+import { placesOf } from '../shared/structure';
+import { Structure } from './Structure';
 import { TeamWorks } from './TeamScreen';
 import { useAction } from './useOffice';
 
@@ -120,12 +122,13 @@ function Team({ office, texts, language, go }: ScreenProps) {
         {team.map((worker) => {
           const open = jobs(worker);
           const active = open.filter(isActive);
+          const manager = workers.find(({ id }) => id === worker.managerId);
           const today = spentToday(office, ({ workerId }) => workerId === worker.id);
           return (
           <li key={worker.id} aria-label={worker.name}>
             <Avatar worker={worker} workers={workers} large />
             <h3>{worker.name}</h3>
-            <p className="hint">{jobOf(worker, texts)}<br />{texts.modes[worker.mode].name}</p>
+            <p className="hint">{jobOf(worker, texts)}<br />{texts.modes[worker.mode].name}{manager && <><br />{fill(texts.structure.under, { name: manager.name })}</>}</p>
             <p><b>{open.length > 0 ? fill(texts.give.jobs, { count: String(open.length) }) : texts.give.noJobs}</b></p>
             <p className="hint">{tokensOf(today) === 0 ? texts.spending.notToday : today.unpriced && today.cost === 0 ? texts.spending.todayUnknown : fill(texts.spending.todayBy, { money: spentWords(today, texts, language) })}</p>
             {active.map((task) => (
@@ -141,6 +144,12 @@ function Team({ office, texts, language, go }: ScreenProps) {
           );
         })}
       </ul>
+      {team.some(({ managerId }) => managerId) && (
+        <details>
+          <summary>{texts.structure.title}</summary>
+          <Structure places={placesOf(workers)} workers={workers} texts={texts} />
+        </details>
+      )}
       {fired.length > 0 && (
         <details>
           <summary>{fill(t.fired, { count: String(fired.length) })}</summary>
