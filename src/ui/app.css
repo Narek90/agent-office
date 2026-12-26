@@ -284,6 +284,11 @@ h1 { font: 600 34px/42px var(--font-title); letter-spacing: -0.04em; }
 .projects { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); align-items: start; gap: 16px; }
 .path { overflow-wrap: anywhere; }
 
+.report { max-height: 360px; margin: 0; padding: 16px 18px; overflow: auto; border-radius: 20px; background: var(--page); font: 13px/20px Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.update-card { display: grid; justify-items: start; gap: 4px; padding: 14px 18px; border-radius: 24px; background: var(--lemon); color: var(--lemon-text); font-size: 14px; line-height: 20px; }
+.update-card p { font-weight: 600; }
+.update-card .link { color: inherit; font-size: 14px; text-align: left; }
+
 @media (max-width: 1100px) {
   .home { grid-template-columns: 112px minmax(0, 1fr); }
   .side { gap: 20px; padding: 20px 8px; }
@@ -293,6 +298,8 @@ h1 { font: 600 34px/42px var(--font-title); letter-spacing: -0.04em; }
   .today { padding: 12px 6px; border-radius: 18px; text-align: center; }
   .today-sum { font-size: 17px; line-height: 24px; }
   .today-more { display: none; }
+  .side .update-card { padding: 10px 6px; border-radius: 18px; justify-items: center; text-align: center; }
+  .side .update-card .link { font-size: 13px; text-align: center; }
   .nav .badge { position: absolute; top: 4px; right: 8px; }
   .version { font-size: 13px; text-align: center; }
   .part { grid-template-columns: minmax(0, 1fr); }

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { OfficeProblem, OfficeResult, OfficeView } from '../shared/office';
+import type { UpdateState } from '../shared/updates';
 
 /** The office as it is now. The page only gets a signal about a change and asks for the rest itself. */
 export function useOffice(initial: OfficeView): OfficeView {
@@ -27,6 +28,18 @@ export function useOffice(initial: OfficeView): OfficeView {
     };
   }, []);
   return office;
+}
+
+/** Whether there is a newer version of the program. */
+export function useUpdate(): UpdateState {
+  const [update, setUpdate] = useState<UpdateState>({ kind: 'idle' });
+  useEffect(() => {
+    const refresh = (): void => { window.office.getUpdate().then(setUpdate, () => undefined); };
+    const stop = window.office.onUpdateChange(refresh);
+    refresh();
+    return stop;
+  }, []);
+  return update;
 }
 
 /** Runs one request at a time and remembers why the last one was refused. */

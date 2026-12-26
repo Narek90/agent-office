@@ -122,7 +122,7 @@ function Team({ office, texts, language, go }: ScreenProps) {
             <h3>{worker.name}</h3>
             <p className="hint">{texts.roles[worker.role].name}<br />{texts.modes[worker.mode].name}</p>
             <p><b>{open.length > 0 ? fill(texts.give.jobs, { count: String(open.length) }) : texts.give.noJobs}</b></p>
-            <p className="hint">{tokensOf(today) > 0 ? fill(texts.spending.todayBy, { money: spentWords(today, texts, language) }) : texts.spending.notToday}</p>
+            <p className="hint">{tokensOf(today) === 0 ? texts.spending.notToday : today.unpriced && today.cost === 0 ? texts.spending.todayUnknown : fill(texts.spending.todayBy, { money: spentWords(today, texts, language) })}</p>
             {active.map((task) => (
               <p key={task.id} className="now">
                 <button type="button" className="link" onClick={() => { go({ name: 'task', taskId: task.id }); }}>{task.title}</button>

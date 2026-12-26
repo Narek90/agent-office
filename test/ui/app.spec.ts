@@ -61,6 +61,43 @@ test('settings: the theme and the messages are remembered', async ({ launch, dat
   await expect(page.getByRole('checkbox', { name: 'Задача готова' })).not.toBeChecked();
 });
 
+test('the error report is shown before it is saved, and exactly that text is saved', async ({ launch, data }, info) => {
+  save(data, 'ru');
+  seed(data);
+  writeFileSync(join(data, 'errors.log'), '2026-12-26T10:00:00Z Failed with sk-ant-secret1234567 in C:\\Secret\n');
+  const { app, page } = await launch();
+  await enter(page);
+  await expect(page.getByText('Программа запущена из исходного кода и сама не обновляется.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Проверить обновления' })).toBeHidden();
+  await page.getByRole('button', { name: 'Показать отчёт' }).click();
+  const shown = await page.locator('pre.report').innerText();
+  expect(shown).toContain('Failed with ***');
+  expect(shown).not.toContain('secret1234567');
+  expect(shown).not.toContain('Сеня');
+  await page.screenshot({ path: info.outputPath('report.png'), fullPage: true });
+
+  const file = join(data, 'отчёт.txt');
+  const answer = (canceled: boolean, filePath: string): Promise<void> =>
+    app.evaluate(({ dialog }, result) => { dialog.showSaveDialog = () => Promise.resolve(result); }, { canceled, filePath });
+  const button = page.getByRole('button', { name: 'Сохранить в файл' });
+  await answer(true, '');
+  await button.click();
+  await expect(page.getByText('Отчёт сохранён')).toBeHidden();
+  await answer(false, join(data, 'нет такой папки', 'x.txt'));
+  await button.click();
+  await expect(page.getByText('Не удалось сохранить. Выберите другую папку.')).toBeVisible();
+  await answer(false, file);
+  await button.click();
+  await expect(page.getByText('Отчёт сохранён')).toBeVisible();
+  expect(readFileSync(file, 'utf8').trim()).toBe(shown.trim());
+
+  await app.evaluate(({ shell }) => { shell.openPath = (path) => { (globalThis as unknown as { opened: string }).opened = path; return Promise.resolve(''); }; });
+  await page.getByRole('button', { name: 'Лицензии' }).click();
+  const licenses = await app.evaluate(() => (globalThis as unknown as { opened: string }).opened);
+  const text = readFileSync(licenses, 'utf8');
+  for (const name of ['OpenCode', 'ripgrep', 'react', 'electron-updater', 'geologica', 'unbounded']) expect(text).toContain(name);
+});
+
 test('the window is isolated from the system', async ({ launch }) => {
   const { app, page } = await launch();
   const preferences = await app.evaluate(({ BrowserWindow }) => {
@@ -74,8 +111,8 @@ test('the window is isolated from the system', async ({ launch }) => {
     const scope = globalThis as unknown as Record<string, unknown>;
     return { require: typeof scope['require'], process: typeof scope['process'], methods: Object.keys(scope['office'] as object).sort() };
   })).toEqual({ require: 'undefined', process: 'undefined', methods: [
-    'addConnection', 'addProject', 'answerQuestion', 'checkConnection', 'continueInterrupted', 'continueTask', 'fireWorker', 'getAppInfo', 'getChanges', 'getOffice', 'getTask',
-    'giveTask', 'listConnections', 'onOfficeChange', 'onOpenTask', 'openPage', 'removeConnection', 'removeProject', 'replaceKey', 'returnWorker', 'saveWorker', 'setLanguage',
+    'addConnection', 'addProject', 'answerQuestion', 'checkConnection', 'checkUpdate', 'continueInterrupted', 'continueTask', 'fireWorker', 'getAppInfo', 'getChanges', 'getOffice', 'getTask', 'getUpdate',
+    'giveTask', 'installUpdate', 'listConnections', 'makeReport', 'onOfficeChange', 'onOpenTask', 'onUpdateChange', 'openLicenses', 'openPage', 'removeConnection', 'removeProject', 'replaceKey', 'returnWorker', 'saveReport', 'saveWorker', 'setLanguage',
     'setLimit', 'setNotifications', 'setSpendingLimits', 'setTheme', 'stopTask', 'undoEdits',
   ] });
 

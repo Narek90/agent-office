@@ -4,6 +4,7 @@ import { everything } from '../shared/history';
 import type { OfficeView } from '../shared/office';
 import { fill, type Texts } from '../shared/texts';
 import { GiveTask } from './GiveTask';
+import { UpdateCard } from './About';
 import { HireForm } from './HireForm';
 import { HistoryScreen } from './HistoryScreen';
 import { Icon } from './Icon';
@@ -14,6 +15,7 @@ import { sections, type Page, type ScreenProps, type Section } from './parts';
 import { ProjectsScreen } from './ProjectsScreen';
 import { SettingsScreen, type Look } from './SettingsScreen';
 import { TaskScreen } from './TaskScreen';
+import { useUpdate } from './useOffice';
 
 interface HomeProps {
   connections: ConnectionView[];
@@ -42,6 +44,7 @@ export function Home({ connections, onConnections, office, texts, look, onLook, 
   };
   useEffect(() => window.office.onOpenTask((taskId) => { setPlace({ page: { name: 'task', taskId }, section: 'office' }); }), []);
 
+  const update = useUpdate();
   const waiting = office.tasks.filter(({ questions }) => questions.length > 0).length;
   const props: ScreenProps = { office, texts, language: look.language, go, from: section };
 
@@ -60,6 +63,7 @@ export function Home({ connections, onConnections, office, texts, look, onLook, 
             </button>
           ))}
         </nav>
+        {update.kind === 'ready' && page.name !== 'settings' && <UpdateCard version={update.version} texts={texts} onOpen={() => { go({ name: 'settings' }); }} />}
         <TodayCard {...props} />
         <p className="version">{texts.home.version} {version}</p>
       </aside>
@@ -71,7 +75,7 @@ export function Home({ connections, onConnections, office, texts, look, onLook, 
         {page.name === 'hire' && <HireForm {...props} connections={connections} worker={office.workers.find(({ id }) => id === page.workerId) ?? null} />}
         {page.name === 'give' && <GiveTask {...props} workerId={page.workerId} projectId={page.projectId} />}
         {page.name === 'task' && <TaskScreen {...props} taskId={page.taskId} />}
-        {page.name === 'settings' && <SettingsScreen {...{ connections, onConnections, office, texts, look, onLook }} />}
+        {page.name === 'settings' && <SettingsScreen {...{ connections, onConnections, office, texts, look, onLook, update, version }} />}
       </main>
     </div>
   );

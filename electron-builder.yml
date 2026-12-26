@@ -1,0 +1,47 @@
+# The installer. Names differ from the older "Agent Office", so that both can live on one computer.
+appId: com.narek90.office-of-agents
+executableName: OfficeOfAgents
+artifactName: Office-of-Agents-Setup-${version}.${ext}
+copyright: Narek90
+directories:
+  output: dist
+  buildResources: resources
+npmRebuild: false
+files:
+  - out/**
+  - resources/*.ico
+  - '!**/*.map'
+extraResources:
+  - from: engine
+    to: engine
+    filter: [opencode.exe, tools/rg.exe]
+  - from: resources/licenses.txt
+    to: licenses.txt
+electronLanguages: [ru, en-US]
+win:
+  icon: resources/icon.ico
+  target:
+    - target: nsis
+      arch: x64
+nsis:
+  oneClick: true
+  perMachine: false
+  packElevateHelper: false
+  # The older program already has shortcuts with the name "Офис агентов": ours would take their place.
+  shortcutName: Офис агентов (новый)
+  uninstallDisplayName: Офис агентов (новый) ${version}
+  installerLanguages: [ru_RU, en_US]
+  # Workers, tasks and keys stay when the program is removed.
+  deleteAppDataOnUninstall: false
+# Nobody can turn the installed program into a plain Node.js or put other code into it.
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+publish:
+  provider: github
+  owner: Narek90
+  repo: agent-office
+  releaseType: draft

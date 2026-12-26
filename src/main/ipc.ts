@@ -1,11 +1,12 @@
 import { ipcMain, type IpcMainInvokeEvent } from 'electron';
 import { isUiAddress } from '../core/ui-files';
-import { channels, type AppInfo } from '../shared/api';
+import { channels, type AppInfo, type ReportSaved } from '../shared/api';
 import { isPageName, services, type ConnectionResult, type ConnectionView, type NewConnection, type PageName, type Service } from '../shared/connections';
 import { decisions, isLimit, modes, roles, type Decision, type FileChange, type Mode, type OfficeResult, type OfficeView, type Role, type TaskDetails, type UndoResult, type WorkerDraft } from '../shared/office';
 import { isTheme, newsKinds, readNotifications, type Notifications, type Theme } from '../shared/settings';
 import { isDayMoney, isTaskTokens, type SpendingLimits } from '../shared/spending';
 import { isLanguage, type Language } from '../shared/texts';
+import type { UpdateState } from '../shared/updates';
 
 export interface IpcHandlers {
   getAppInfo(): AppInfo;
@@ -34,6 +35,12 @@ export interface IpcHandlers {
   setSpendingLimits(limits: SpendingLimits): void;
   setTheme(theme: Theme): void;
   setNotifications(notifications: Notifications): void;
+  getUpdate(): UpdateState;
+  checkUpdate(): Promise<void>;
+  installUpdate(): void;
+  makeReport(): string;
+  saveReport(): Promise<ReportSaved>;
+  openLicenses(): Promise<void>;
 }
 
 /** Registers the allowed methods. Each one checks who is asking and what was sent. */
@@ -113,6 +120,12 @@ export function registerIpc(handlers: IpcHandlers): void {
     if (newsKinds.some((kind) => typeof wanted[kind] !== 'boolean')) throw new Error('Wrong request');
     handlers.setNotifications(readNotifications(wanted));
   });
+  handle(channels.getUpdate, () => handlers.getUpdate());
+  handle(channels.checkUpdate, () => handlers.checkUpdate());
+  handle(channels.installUpdate, () => { handlers.installUpdate(); });
+  handle(channels.makeReport, () => handlers.makeReport());
+  handle(channels.saveReport, () => handlers.saveReport());
+  handle(channels.openLicenses, () => handlers.openLicenses());
 }
 
 /** The same limit as in the fields of the window. */

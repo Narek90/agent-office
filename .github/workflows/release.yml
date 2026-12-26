@@ -1,0 +1,31 @@
+name: Выпуск
+
+# Starts only when the owner pushes a tag such as v1.0.0. The release stays a draft until the owner publishes it.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - name: The tag must match the version in package.json
+        shell: pwsh
+        run: if ("v$(node -p "require('./package.json').version")" -ne $env:GITHUB_REF_NAME) { throw 'The tag and the version differ' }
+      - run: npm ci
+      - run: npm run engine
+      - run: npm run check
+      - run: npx electron-builder --win --publish always
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

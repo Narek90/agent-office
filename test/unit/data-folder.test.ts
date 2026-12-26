@@ -11,6 +11,6 @@ describe('data folder', () => {
     expect(chooseDataFolder(false, 'C:\\Data', 'D:\\тест')).toBe('D:\\тест');
   });
   it('ignores the test folder in an installed program', () => {
-    expect(chooseDataFolder(true, 'C:\\Data', 'D:\\тест')).toBeNull();
+    expect(chooseDataFolder(true, 'C:\\Data', 'D:\\тест')).toBe(join('C:\\Data', 'Office of Agents'));
   });
 });

@@ -1,13 +1,18 @@
+import { writeFile } from 'node:fs/promises';
+import { homedir, release, totalmem, userInfo } from 'node:os';
 import { join } from 'node:path';
 import { app, dialog, Menu, nativeTheme, shell } from 'electron';
 import { Connections } from '../core/connections/connections';
 import { testServices } from '../core/connections/test-services';
 import { chooseDataFolder } from '../core/data-folder';
+import { makeReport } from '../core/make-report';
 import { Office } from '../core/office';
+import { Journal } from '../core/report';
 import { readSettings, writeSettings, type Settings } from '../core/settings';
 import { Store } from '../core/store';
-import { OpenCodeEngine } from '../engines/opencode';
-import { officeChanged, openTask } from '../shared/api';
+import { Updates } from '../core/updates';
+import { engineVersion, OpenCodeEngine } from '../engines/opencode';
+import { officeChanged, openTask, updateChanged } from '../shared/api';
 import { pages, type ConnectionResult } from '../shared/connections';
 import { dollars } from '../shared/money';
 import { fill, languageForLocale, texts } from '../shared/texts';
@@ -17,14 +22,25 @@ import { createNotifications, type OfficeNotifications } from './notifications';
 import { hardenSessions, hardenWebContents } from './security';
 import { createTray, type OfficeTray } from './tray';
 import { registerUiScheme, serveUi } from './ui-protocol';
+import { checkRegularly, installUpdate, updateSource } from './updates';
 import { createWindow, type OfficeWindow } from './window';
 import { workerWords } from './worker-words';
 
 const dataFolder = chooseDataFolder(app.isPackaged, app.getPath('appData'), process.env['AGENT_OFFICE_DATA_DIR']);
-if (dataFolder) app.setPath('userData', dataFolder);
+app.setPath('userData', dataFolder);
+
+// Mistakes of the program go to a file on this computer. They leave it only in a report that the person saves.
+const hidden = [{ text: homedir(), as: '~' }, { text: userInfo().username, as: '***' }];
+const journal = new Journal(join(dataFolder, 'errors.log'), hidden);
+const say = console.error.bind(console);
+console.error = (...parts: unknown[]) => {
+  say(...parts);
+  journal.add(...parts);
+};
+process.on('uncaughtExceptionMonitor', (error) => { journal.add('Uncaught:', error); });
 
 app.enableSandbox();
-app.setAppUserModelId(app.isPackaged ? 'com.narek90.agent-office' : 'com.narek90.agent-office.dev');
+app.setAppUserModelId(app.isPackaged ? 'com.narek90.office-of-agents' : 'com.narek90.office-of-agents.dev');
 // Windows shows messages only for a program that it knows under a constant name.
 app.setToastActivatorCLSID(app.isPackaged ? '{bf6be935-91b2-406c-ae57-544aef597436}' : '{0464ef38-8d8b-4c7d-b0d1-8e688c0f839b}');
 registerUiScheme();
@@ -116,6 +132,10 @@ function start(): void {
   });
   office = openOffice;
 
+  const updates = new Updates(updateSource(), () => { officeWindow.signal(updateChanged); });
+  if (updates.state.kind !== 'off') checkRegularly(() => { void updates.check(); });
+  let report = '';
+
   registerIpc({
     getAppInfo: () => ({ version: app.getVersion(), language: settings.language, theme: settings.theme, notifications: settings.notifications }),
     setLanguage: (language) => {
@@ -158,6 +178,36 @@ function start(): void {
       nativeTheme.themeSource = theme;
     },
     setNotifications: (wanted) => { change({ notifications: wanted }); },
+    getUpdate: () => updates.state,
+    checkUpdate: () => updates.check(),
+    installUpdate: () => {
+      if (updates.state.kind !== 'ready') return;
+      openOffice.close().catch((error: unknown) => { console.error('The office did not close properly:', error); })
+        .finally(() => { officeClosed = true; installUpdate(); });
+    },
+    makeReport: () => {
+      report = makeReport({
+        version: app.getVersion(), engine: engineVersion, system: `Windows ${release()} ${process.arch}`, memory: totalmem(), at: new Date().toISOString(),
+        connections: connections.list(), office: openOffice.view(), journal: journal.last(), hidden,
+      }, texts[settings.language]);
+      return report;
+    },
+    saveReport: async () => {
+      const text = report;
+      const file = await officeWindow.chooseFile(`${texts[settings.language].report.file}.txt`);
+      if (file === null) return 'cancelled';
+      try {
+        await writeFile(file, text, 'utf8');
+        return 'saved';
+      } catch (error) {
+        console.error('The report could not be saved:', error);
+        return 'failed';
+      }
+    },
+    openLicenses: async () => {
+      const problem = await shell.openPath(join(app.isPackaged ? process.resourcesPath : resources, 'licenses.txt'));
+      if (problem !== '') throw new Error('The licenses could not be opened');
+    },
   });
 
   function refreshed(result: ConnectionResult): ConnectionResult {

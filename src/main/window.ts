@@ -11,6 +11,8 @@ export interface OfficeWindow {
   isWatched(): boolean;
   onWatched(handler: () => void): void;
   chooseFolder(title: string): Promise<string | null>;
+  /** Null when the person changed their mind. */
+  chooseFile(name: string): Promise<string | null>;
   /** After this call closing the window really closes it instead of hiding it. */
   allowClose(): void;
 }
@@ -65,6 +67,10 @@ export function createWindow(icon: string): OfficeWindow {
     chooseFolder: async (title) => {
       const { canceled, filePaths } = await dialog.showOpenDialog(window, { title, properties: ['openDirectory', 'createDirectory'] });
       return canceled ? null : filePaths[0] ?? null;
+    },
+    chooseFile: async (name) => {
+      const { canceled, filePath } = await dialog.showSaveDialog(window, { defaultPath: name, filters: [{ name: 'TXT', extensions: ['txt'] }] });
+      return canceled || filePath === '' ? null : filePath;
     },
     allowClose: () => { closing = true; },
   };

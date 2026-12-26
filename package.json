@@ -1,7 +1,7 @@
 {
-  "name": "agent-office",
-  "productName": "Agent Office",
-  "version": "0.1.0",
+  "name": "office-of-agents",
+  "productName": "Офис агентов (новый)",
+  "version": "0.9.0",
   "private": true,
   "description": "Офис агентов: программа для Windows, в которой ИИ-работники выполняют задачи в ваших папках",
   "author": "Narek90",
@@ -16,6 +16,9 @@
     "build": "electron-vite build",
     "engine": "node scripts/fetch-engine.mjs",
     "icons": "electron scripts/make-icons.cjs",
+    "licenses": "node scripts/make-licenses.mjs",
+    "installer": "npm run engine && npm run build && electron-builder --win --publish never",
+    "installer:next": "electron-builder --win --publish never -c.extraMetadata.version=99.0.0 -c.directories.output=dist/next -c.compression=store",
     "typecheck:node": "tsc -p tsconfig.node.json",
     "typecheck:ui": "tsc -p tsconfig.ui.json",
     "typecheck": "npm run typecheck:node && npm run typecheck:ui",
@@ -23,9 +26,9 @@
     "test": "vitest run",
     "test:engine": "vitest run -c vitest.engine.config.mts",
     "test:ui": "playwright test",
+    "test:installer": "playwright test -c playwright.installer.config.ts",
     "check": "npm run typecheck && npm run lint && npm test && npm run test:engine && npm run build && npm run test:ui"
   },
-  "dependencies": {},
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@fontsource-variable/geologica": "5.3.1",
@@ -36,6 +39,7 @@
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.4.0",
     "electron": "45.8.2",
+    "electron-builder": "26.18.0",
     "electron-vite": "6.0.0",
     "eslint": "10.17.0",
     "eslint-plugin-react-hooks": "7.1.1",
@@ -45,5 +49,13 @@
     "typescript-eslint": "8.77.0",
     "vite": "8.4.6",
     "vitest": "5.1.2"
+  },
+  "dependencies": {
+    "electron-updater": "6.8.11"
+  },
+  "overrides": {
+    "electron-updater": {
+      "semver": "7.8.6"
+    }
   }
 }

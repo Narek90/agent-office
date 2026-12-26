@@ -34,6 +34,9 @@ interface Running {
 const pause = (ms: number): Promise<void> => new Promise((resolve) => { setTimeout(resolve, ms); });
 const inFolder = (path: string, folder: string): string => `${path}?directory=${encodeURIComponent(folder)}`;
 
+/** The same as in scripts/engine-package.mjs, a test compares them. */
+export const engineVersion = '1.19.6';
+
 export class OpenCodeEngine implements Engine {
   private readonly handlers = new Set<(event: EngineEvent) => void>();
   private readonly folders = new Map<string, string>();

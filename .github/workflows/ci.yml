@@ -27,3 +27,19 @@ jobs:
       - run: npm run engine
       - run: npm run test:engine
       - run: npm run test:ui
+
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run installer
+      - run: npm run installer:next
+      - run: npm run test:installer

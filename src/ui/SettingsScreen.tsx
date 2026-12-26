@@ -4,6 +4,8 @@ import type { ConnectionView } from '../shared/connections';
 import type { OfficeView } from '../shared/office';
 import { newsKinds, themes } from '../shared/settings';
 import type { Texts } from '../shared/texts';
+import type { UpdateState } from '../shared/updates';
+import { About } from './About';
 import { Connections } from './Connections';
 import { Languages } from './Languages';
 import { Limits } from './Limits';
@@ -18,9 +20,11 @@ interface SettingsProps {
   texts: Texts;
   look: Look;
   onLook: (changes: Partial<Look>) => void;
+  update: UpdateState;
+  version: string;
 }
 
-export function SettingsScreen({ connections, onConnections, office, texts, look, onLook }: SettingsProps) {
+export function SettingsScreen({ connections, onConnections, office, texts, look, onLook, update, version }: SettingsProps) {
   const t = texts.settings;
   const { language, theme, notifications } = look;
   return (
@@ -54,6 +58,7 @@ export function SettingsScreen({ connections, onConnections, office, texts, look
           </fieldset>
         </div>
       </Part>
+      <Part title={texts.about.title} lead={texts.about.lead}><About {...{ office, texts, update, version }} /></Part>
       <p className="note">{texts.home.trayHint}</p>
     </>
   );

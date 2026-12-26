@@ -3,6 +3,7 @@ import type { Decision, FileChange, OfficeResult, OfficeView, TaskDetails, UndoR
 import type { Notifications, Theme } from './settings';
 import type { SpendingLimits } from './spending';
 import type { Language } from './texts';
+import type { UpdateState } from './updates';
 
 export interface AppInfo {
   version: string;
@@ -43,7 +44,18 @@ export interface OfficeApi {
   setSpendingLimits(limits: SpendingLimits): Promise<void>;
   setTheme(theme: Theme): Promise<void>;
   setNotifications(notifications: Notifications): Promise<void>;
+  getUpdate(): Promise<UpdateState>;
+  checkUpdate(): Promise<void>;
+  /** Closes the office, installs the downloaded version and opens the program again. */
+  installUpdate(): Promise<void>;
+  /** What would be saved. The person reads it first. */
+  makeReport(): Promise<string>;
+  /** Saves exactly the last text of makeReport; the page cannot give another one. */
+  saveReport(): Promise<ReportSaved>;
+  openLicenses(): Promise<void>;
 }
+
+export type ReportSaved = 'saved' | 'cancelled' | 'failed';
 
 /** What the page gets: the methods and a signal that the office has changed. */
 export interface OfficeBridge extends OfficeApi {
@@ -51,10 +63,12 @@ export interface OfficeBridge extends OfficeApi {
   onOfficeChange(handler: () => void): () => void;
   /** The person has clicked a message of Windows about this task. */
   onOpenTask(handler: (taskId: string) => void): () => void;
+  onUpdateChange(handler: () => void): () => void;
 }
 
 export const officeChanged = 'office:changed';
 export const openTask = 'office:open-task';
+export const updateChanged = 'app:update-changed';
 
 export const channels = {
   getAppInfo: 'app:get-info',
@@ -83,4 +97,10 @@ export const channels = {
   setSpendingLimits: 'office:set-spending-limits',
   setTheme: 'app:set-theme',
   setNotifications: 'app:set-notifications',
+  getUpdate: 'app:get-update',
+  checkUpdate: 'app:check-update',
+  installUpdate: 'app:install-update',
+  makeReport: 'app:make-report',
+  saveReport: 'app:save-report',
+  openLicenses: 'app:open-licenses',
 } as const satisfies Record<keyof OfficeApi, string>;
