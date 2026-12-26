@@ -506,7 +506,17 @@ test('money: a warning, a stop at the limit, raising it, and where it was spent'
   await expect(today).toContainText('0,00');
   await expect(today).toContainText('Осталось 3,00');
 
+  // As on a small screen, for example on GitHub: Windows makes no window wider than the screen.
+  await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0]?.setSize(1024, 720); });
+  await expect(today.getByRole('button')).toBeHidden();
+  // The page gets the width of a large screen, whatever the real one is.
+  await app.evaluate(({ BrowserWindow }) => {
+    BrowserWindow.getAllWindows()[0]?.webContents.enableDeviceEmulation({
+      screenPosition: 'desktop', screenSize: { width: 1280, height: 800 }, viewSize: { width: 1280, height: 800 }, viewPosition: { x: 0, y: 0 }, deviceScaleFactor: 0, scale: 1,
+    });
+  });
   await today.getByRole('button', { name: 'Изменить лимит' }).click();
+  await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0]?.webContents.disableDeviceEmulation(); });
   const money = page.getByLabel('Лимит на день');
   await expect(money).toHaveValue('3,00');
   await money.fill('три рубля');
