@@ -5,7 +5,7 @@ import { spentWords } from '../shared/money';
 import { limitState, sum, tokensOf } from '../shared/spending';
 import { Icon } from './Icon';
 import { MoneyNote, spentToday } from './Money';
-import { Avatar, Heading, ProblemLine, StateMark, StopButton, Sure, taskLine, timeOf, whoAndWhere, type ScreenProps } from './parts';
+import { Avatar, Heading, jobOf, ProblemLine, StateMark, StopButton, Sure, taskLine, timeOf, whoAndWhere, type ScreenProps } from './parts';
 import { QuestionCard } from './QuestionCard';
 import { useAction } from './useOffice';
 
@@ -120,7 +120,7 @@ function Team({ office, texts, language, go }: ScreenProps) {
           <li key={worker.id} aria-label={worker.name}>
             <Avatar worker={worker} workers={workers} large />
             <h3>{worker.name}</h3>
-            <p className="hint">{texts.roles[worker.role].name}<br />{texts.modes[worker.mode].name}</p>
+            <p className="hint">{jobOf(worker, texts)}<br />{texts.modes[worker.mode].name}</p>
             <p><b>{open.length > 0 ? fill(texts.give.jobs, { count: String(open.length) }) : texts.give.noJobs}</b></p>
             <p className="hint">{tokensOf(today) === 0 ? texts.spending.notToday : today.unpriced && today.cost === 0 ? texts.spending.todayUnknown : fill(texts.spending.todayBy, { money: spentWords(today, texts, language) })}</p>
             {active.map((task) => (
@@ -143,7 +143,7 @@ function Team({ office, texts, language, go }: ScreenProps) {
             {fired.map((worker) => (
               <li key={worker.id}>
                 <Avatar worker={worker} workers={workers} />
-                <span><b>{worker.name}</b><small>{texts.roles[worker.role].name}</small></span>
+                <span><b>{worker.name}</b><small>{jobOf(worker, texts)}</small></span>
                 <button type="button" className="button" onClick={() => { run(() => window.office.returnWorker(worker.id)); }}>{t.takeBack}</button>
               </li>
             ))}

@@ -1,4 +1,5 @@
-import { dayOf, sum, tokensOf, type Spent } from './spending';
+import { hiring } from './hr';
+import { dayOf, sum, tokensOf, type DaySpent, type Spent } from './spending';
 import { isEnded, type TaskState, type TaskView } from './office';
 
 export const periods = ['all', 'today', 'two-days', 'week', 'month'] as const;
@@ -58,21 +59,23 @@ export type SpendingView = (typeof spendingViews)[number];
 
 /**
  * What the found tasks have used in this period. A task that went on for two days belongs to both of them,
- * so tasks that began earlier count too. Days go from the newest one, others from the most expensive.
+ * so tasks that began earlier count too. The HR agent has no tasks, so it is seen only without filters. Days go from the newest one, others from the most expensive.
  */
-export function findSpending(tasks: readonly TaskView[], filter: HistoryFilter, now: Date, by: SpendingView): { key: string; spent: Spent }[] {
+export function findSpending(tasks: readonly TaskView[], filter: HistoryFilter, now: Date, by: SpendingView, hr: readonly DaySpent[] = []): { key: string; spent: Spent }[] {
   const since = beginOf(filter.period, now);
   const first = since && dayOf(since);
   const groups = new Map<string, Spent[]>();
   // Without the state "queued": a continued task may wait there, but its money is spent already.
   const queued = filter.state === 'all' ? tasks.filter((task) => task.state === 'queued').map((task) => ({ ...task, state: 'stopped' as const })) : [];
-  for (const task of findTasks([...tasks, ...queued], { ...filter, period: 'all' }, now)) {
-    for (const part of task.spent) {
+  const add = (parts: readonly DaySpent[], owner: string): void => {
+    for (const part of parts) {
       if (first !== null && part.day < first) continue;
-      const key = by === 'day' ? part.day : by === 'worker' ? task.workerId : task.projectId;
+      const key = by === 'day' ? part.day : owner;
       groups.set(key, [...groups.get(key) ?? [], part]);
     }
-  }
+  };
+  for (const task of findTasks([...tasks, ...queued], { ...filter, period: 'all' }, now)) add(task.spent, by === 'worker' ? task.workerId : task.projectId);
+  if (JSON.stringify({ ...filter, period: 'all' }) === JSON.stringify(everything)) add(hr, hiring);
   return [...groups].map(([key, parts]) => ({ key, spent: sum(parts) }))
     .sort((a, b) => (by === 'day' ? b.key.localeCompare(a.key) : b.spent.cost - a.spent.cost || tokensOf(b.spent) - tokensOf(a.spent)));
 }

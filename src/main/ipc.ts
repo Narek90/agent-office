@@ -2,6 +2,7 @@ import { ipcMain, type IpcMainInvokeEvent } from 'electron';
 import { isUiAddress } from '../core/ui-files';
 import { channels, type AppInfo, type ReportSaved } from '../shared/api';
 import { isPageName, services, type ConnectionResult, type ConnectionView, type NewConnection, type PageName, type Service } from '../shared/connections';
+import type { HrRequest, HrResult } from '../shared/hr';
 import { decisions, isLimit, modes, roles, type Decision, type FileChange, type Mode, type OfficeResult, type OfficeView, type Role, type TaskDetails, type UndoResult, type WorkerDraft } from '../shared/office';
 import { isTheme, newsKinds, readNotifications, type Notifications, type Theme } from '../shared/settings';
 import { isDayMoney, isTaskTokens, type SpendingLimits } from '../shared/spending';
@@ -20,6 +21,8 @@ export interface IpcHandlers {
   getOffice(): OfficeView;
   getTask(id: string): TaskDetails | null;
   saveWorker(draft: WorkerDraft): OfficeResult;
+  askHr(request: HrRequest): Promise<HrResult>;
+  cancelHr(): void;
   fireWorker(id: string): OfficeResult;
   returnWorker(id: string): OfficeResult;
   addProject(): Promise<OfficeResult | null>;
@@ -69,13 +72,18 @@ export function registerIpc(handlers: IpcHandlers): void {
   handle(channels.getOffice, () => handlers.getOffice());
   handle(channels.getTask, (id) => handlers.getTask(text(id)));
   handle(channels.saveWorker, (request) => {
-    const { id, name, role, instruction, connectionId, modelId, mode } = fields(request);
+    const { id, name, role, position, instruction, connectionId, modelId, mode } = fields(request);
     if (!roles.includes(role as Role) || !modes.includes(mode as Mode)) throw new Error('Wrong request');
     return handlers.saveWorker({
-      id: id === null ? null : text(id), name: text(name), role: role as Role, instruction: text(instruction, long),
+      id: id === null ? null : text(id), name: text(name), role: role as Role, position: text(position), instruction: text(instruction, long),
       connectionId: text(connectionId), modelId: text(modelId), mode: mode as Mode,
     });
   });
+  handle(channels.askHr, (request) => {
+    const { position, connectionId, modelId } = fields(request);
+    return handlers.askHr({ position: text(position), connectionId: text(connectionId), modelId: text(modelId) });
+  });
+  handle(channels.cancelHr, () => { handlers.cancelHr(); });
   handle(channels.fireWorker, (id) => handlers.fireWorker(text(id)));
   handle(channels.returnWorker, (id) => handlers.returnWorker(text(id)));
   handle(channels.addProject, () => handlers.addProject());

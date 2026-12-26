@@ -369,3 +369,11 @@ details > * + * { margin-top: 12px; }
 .models b { font-weight: 500; overflow-wrap: anywhere; }
 
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; } }
+
+/* The HR agent on the screen of a new worker */
+.hr h3 { margin: 0 0 12px; font: 600 16px/24px var(--font-text); }
+/* Always on the page, or a screen reader would miss the news. */
+.hr .empty-status { margin-top: -20px; }
+.hr-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px 24px; margin: 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
+.hr-list small { display: block; font-size: 14px; line-height: 20px; color: var(--text-muted); }
+details > .hr-list { margin-top: 14px; }

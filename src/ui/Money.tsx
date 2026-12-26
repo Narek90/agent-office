@@ -6,9 +6,11 @@ import { fill, type Language, type Texts } from '../shared/texts';
 import { PageLink } from './ProblemNote';
 import type { ScreenProps } from './parts';
 
-export const spentToday = (office: OfficeView, matches: (task: OfficeView['tasks'][number]) => boolean = () => true): Spent => {
+/** Without a condition it is everything, also what the HR agent has used. */
+export const spentToday = (office: OfficeView, matches?: (task: OfficeView['tasks'][number]) => boolean): Spent => {
   const today = dayOf(new Date());
-  return sum(office.tasks.filter(matches).map(({ spent }) => onDay(spent, today)));
+  const parts = matches ? office.tasks.filter(matches).map(({ spent }) => spent) : [office.hiring, ...office.tasks.map(({ spent }) => spent)];
+  return sum(parts.map((spent) => onDay(spent, today)));
 };
 
 /** Only a picture: the same is always said in words beside it. */

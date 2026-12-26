@@ -24,6 +24,8 @@ const api: OfficeBridge = {
   getOffice: call('getOffice'),
   getTask: call('getTask'),
   saveWorker: call('saveWorker'),
+  askHr: call('askHr'),
+  cancelHr: call('cancelHr'),
   fireWorker: call('fireWorker'),
   returnWorker: call('returnWorker'),
   addProject: call('addProject'),

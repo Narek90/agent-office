@@ -77,7 +77,7 @@ describe('the journal and the report', () => {
         workers: [{ id: 'w', name: 'Вера Тайная', role: 'writer', instruction: 'Тайна', connectionId: 'c', modelId: 'm', mode: 'ask', fired: false }],
         projects: [{ id: 'p', path: 'D:\\Клиент', name: 'Клиент', removed: false }],
         tasks: [task({ reason: 'no-money', detail: `at D:\\Клиент\\b https://secret.example/v1/chat ${key}` }), task({ state: 'stopped', reason: 'by-you', detail: 'MINE' }), task({ state: 'done' })],
-        limit: 3, spendingLimits: { dayMoney: null, taskTokens: 5_000 },
+        limit: 3, hiring: [], spendingLimits: { dayMoney: null, taskTokens: 5_000 },
       },
     };
     for (const language of ['ru', 'en'] as const) {

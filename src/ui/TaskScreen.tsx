@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { isEnded, type Entry, type TaskDetails } from '../shared/office';
 import { fill, type Texts } from '../shared/texts';
-import { actionWords, Avatar, BackLink, Heading, ProblemLine, reasonWords, StateMark, taskLine, timeOf, whoAndWhere, type ScreenProps } from './parts';
+import { actionWords, Avatar, BackLink, Heading, jobOf, ProblemLine, reasonWords, StateMark, taskLine, timeOf, whoAndWhere, type ScreenProps } from './parts';
 import { ChangedFiles } from './ChangedFiles';
 import { TaskMoney } from './Money';
 import { QuestionCard } from './QuestionCard';
@@ -39,7 +39,7 @@ export function TaskScreen({ office, texts, language, go, from, taskId }: Screen
       </Heading>
       <div className="facts">
         <StateMark state={task.state} texts={texts} />
-        <span className="who"><Avatar worker={worker} workers={office.workers} />{worker.name}, {texts.roles[worker.role].name}</span>
+        <span className="who"><Avatar worker={worker} workers={office.workers} />{worker.name}, {jobOf(worker, texts)}</span>
         <span>{project.name}</span>
         {task.startedAt && <span>{fill(t.started, { time: timeOf(task.startedAt, language) })}</span>}
         {task.endedAt && ended && <span>{fill(t.ended, { time: timeOf(task.endedAt, language) })}</span>}

@@ -1,4 +1,5 @@
 import type { ConnectionResult, ConnectionView, NewConnection, PageName } from './connections';
+import type { HrRequest, HrResult } from './hr';
 import type { Decision, FileChange, OfficeResult, OfficeView, TaskDetails, UndoResult, WorkerDraft } from './office';
 import type { Notifications, Theme } from './settings';
 import type { SpendingLimits } from './spending';
@@ -26,6 +27,9 @@ export interface OfficeApi {
   getOffice(): Promise<OfficeView>;
   getTask(id: string): Promise<TaskDetails | null>;
   saveWorker(draft: WorkerDraft): Promise<OfficeResult>;
+  /** Asks a model once for the best worker for a position. A new request takes the place of an older one. */
+  askHr(request: HrRequest): Promise<HrResult>;
+  cancelHr(): Promise<void>;
   fireWorker(id: string): Promise<OfficeResult>;
   returnWorker(id: string): Promise<OfficeResult>;
   /** The person chooses the folder in a window of Windows, so the page cannot name one. Null when they changed their mind. */
@@ -82,6 +86,8 @@ export const channels = {
   getOffice: 'office:get',
   getTask: 'office:get-task',
   saveWorker: 'office:save-worker',
+  askHr: 'office:ask-hr',
+  cancelHr: 'office:cancel-hr',
   fireWorker: 'office:fire-worker',
   returnWorker: 'office:return-worker',
   addProject: 'office:add-project',

@@ -371,6 +371,53 @@ test('edits without questions, a dangerous command in its own window, and undoin
   expect([readFileSync(join(folder, 'цены.txt'), 'utf8'), readFileSync(join(folder, 'цены (до отмены).txt'), 'utf8')]).toEqual(['было', 'мои цены']);
 });
 
+test('the HR agent studies a position and fills in the form, and the person hires', async ({ open, fake, data }, info) => {
+  seed(data);
+  const proposal = {
+    position: 'Бухгалтер', summary: 'Сводит счета и готовит отчёты в таблицах.', limits: 'Не подписывает документы и не сдаёт отчётность.',
+    compared: [{ name: 'Главный бухгалтер', text: 'Проверяет каждую сумму дважды.' }, { name: 'Аудитор', text: 'Ищет расхождения.' }],
+    stack: [{ name: 'CSV', text: 'Открывается в Excel.' }, { name: '<b>PowerShell</b>', text: 'Быстро считает итоги.' }],
+    instruction: 'Ты бухгалтер. Сверяй итоги.', mode: 'edit', level: 'economy',
+  };
+  const { app, page } = await open();
+  await connect(page);
+  const hr = page.getByRole('region', { name: 'Агент по кадрам' });
+  await hr.getByRole('button', { name: 'Подобрать' }).click();
+  await expect(hr.getByRole('alert')).toHaveText('Напишите, кто вам нужен.');
+  expect(fake.model.requests).toHaveLength(0);
+
+  // Cancelled, then refused by the service, then answered.
+  await hr.getByLabel('Кто вам нужен?').fill('бухгалтер');
+  fake.model.play({ hang: true });
+  await hr.getByLabel('Кто вам нужен?').press('Enter');
+  await expect(hr.getByRole('status')).toContainText('Изучает профессию');
+  await expect.poll(() => fake.model.requests.length).toBe(1);
+  await hr.getByRole('button', { name: 'Отменить' }).click();
+  await expect(hr.getByRole('status')).toHaveText('');
+  await expect(hr.getByRole('alert')).toBeHidden();
+  await expect.poll(() => fake.model.closedEarly).toBe(1);
+  fake.model.play({ status: 401, message: 'invalid x-api-key' }, { text: `Вот:\n${JSON.stringify(proposal)}` });
+  await hr.getByRole('button', { name: 'Подобрать' }).click();
+  await expect(hr.getByRole('alert')).toContainText('Ключ не принят');
+  await hr.getByRole('button', { name: 'Подобрать' }).click();
+  await expect(hr.getByText('Готово: Бухгалтер.')).toBeVisible();
+  const request = fake.model.requests.at(-1);
+  expect(request?.headers['x-api-key']).toBe(goodKey);
+  expect(request?.body['model']).toBe('claude-opus-9');
+  expect(JSON.stringify(request?.body)).toContain('Write all texts in Russian');
+
+  // Words of a model stay words.
+  await expect(hr.getByText('<b>PowerShell</b>')).toBeVisible();
+  await expect(page.getByLabel('Должность')).toHaveValue('Бухгалтер');
+  await expect(page.getByLabel('Инструкция')).toHaveValue('Ты бухгалтер. Сверяй итоги.');
+  await expect(page.getByRole('radio', { name: 'Править файлы самому' })).toBeChecked();
+  await expect(page.getByRole('radio', { name: 'Экономная' })).toBeChecked();
+  await hr.getByText('Кого агент сравнил').click();
+  await photographer(app, page, info)('hr');
+  await page.getByRole('button', { name: 'Нанять', exact: true }).click();
+  await expect(page.getByRole('listitem', { name: 'Вера' })).toContainText('Бухгалтер');
+});
+
 test('all screens fit in both sizes and themes', async ({ open, fake, work, data }, info) => {
   seed(data);
   const folder = newFolder(work, 'Очень длинное название проекта для проверки ширины карточки');

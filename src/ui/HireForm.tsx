@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { levels, type ConnectionView } from '../shared/connections';
+import { longestPosition, type HrProposal } from '../shared/hr';
 import { modes, roles, type Mode, type OfficeView, type Role, type Worker } from '../shared/office';
 import { fill, languages, texts as allTexts, type Language, type Texts } from '../shared/texts';
 import { priceText } from './Models';
-import { Avatar, BackLink, Heading, ProblemLine, type ScreenProps } from './parts';
+import { HrAgent } from './HrAgent';
+import { Avatar, BackLink, Heading, jobOf, ProblemLine, type ScreenProps } from './parts';
 import { useAction } from './useOffice';
 
 interface HireFormProps extends ScreenProps { connections: ConnectionView[]; worker: Worker | null }
@@ -24,6 +26,7 @@ export function useHiring({ office, connections, worker, texts, onDone }: Hiring
   const known = new Set(connections.flatMap(({ id, models }) => models.map((model) => modelKey(id, model.id))));
 
   const [role, setRole] = useState<Role>(worker?.role ?? 'programmer');
+  const [position, setPosition] = useState(worker?.position ?? '');
   const [name, setName] = useState(() => worker?.name ?? texts.hire.names.split(', ').find((free) => !office.workers.some((other) => other.name === free)) ?? '');
   const [instruction, setInstruction] = useState(worker?.instruction ?? instructionOf('programmer', texts));
   const [mode, setMode] = useState<Mode>(worker?.mode ?? 'edit');
@@ -39,11 +42,21 @@ export function useHiring({ office, connections, worker, texts, onDone }: Hiring
     setMode(usualMode[next]);
     setRole(next);
   };
+  /** The person has asked for it, so it replaces what was in the form. */
+  const accept = (proposal: HrProposal, asked: string): void => {
+    setRole('custom');
+    setPosition(proposal.position);
+    setInstruction(proposal.instruction);
+    setMode(proposal.mode);
+    const fitting = suggestions.filter(({ level }) => level === proposal.level);
+    const best = fitting.find(({ connection }) => asked.startsWith(JSON.stringify([connection.id]).slice(0, -1))) ?? fitting[0];
+    setModel(best?.key ?? asked);
+  };
   const submit = (): void => {
     const [connectionId = '', modelId = ''] = known.has(model) ? JSON.parse(model) as string[] : [];
-    run(() => window.office.saveWorker({ id: worker?.id ?? null, name, role, instruction, connectionId, modelId, mode }), onDone);
+    run(() => window.office.saveWorker({ id: worker?.id ?? null, name, role, position: role === 'custom' ? position : '', instruction, connectionId, modelId, mode }), onDone);
   };
-  return { suggestions, known, role, changeRole, name, setName, instruction, setInstruction, mode, setMode, model, setModel, busy, problem, submit };
+  return { suggestions, known, accept, role, changeRole, position, setPosition, name, setName, instruction, setInstruction, mode, setMode, model, setModel, busy, problem, submit };
 }
 
 /** All models of all services in one list. */
@@ -68,7 +81,7 @@ export function ModelSelect({ id, value, known, connections, wrong, empty, texts
 export function HireForm({ office, connections, worker, texts, language, go, from }: HireFormProps) {
   const t = texts.hire;
   const {
-    suggestions, known, role, changeRole, name, setName, instruction, setInstruction, mode, setMode, model, setModel, busy, problem, submit,
+    suggestions, known, accept, role, changeRole, position, setPosition, name, setName, instruction, setInstruction, mode, setMode, model, setModel, busy, problem, submit,
   } = useHiring({ office, connections, worker, texts, onDone: () => { go({ name: 'office' }); } });
   const [other, setOther] = useState(!suggestions.some(({ key }) => key === model));
 
@@ -76,6 +89,7 @@ export function HireForm({ office, connections, worker, texts, language, go, fro
     <form className="form" noValidate onSubmit={(event) => { event.preventDefault(); submit(); }}>
       <BackLink texts={texts} go={go} from={from} />
       <Heading title={worker ? fill(t.changeTitle, { name: worker.name }) : t.title} lead={worker ? t.changeLead : t.lead} />
+      {!worker && <HrAgent {...{ suggestions, known, connections, texts, language }} onReady={(proposal, asked) => { accept(proposal, asked); setOther(suggestions.length === 0); }} />}
       <div className="with-side">
         <div className="fields">
           <fieldset className="options">
@@ -87,6 +101,12 @@ export function HireForm({ office, connections, worker, texts, language, go, fro
               </label>
             ))}
           </fieldset>
+          {role === 'custom' && (
+            <div className="field">
+              <label htmlFor="worker-position">{t.position}</label>
+              <input id="worker-position" type="text" autoComplete="off" maxLength={longestPosition} value={position} onChange={(event) => { setPosition(event.target.value); }} />
+            </div>
+          )}
           <div className="field">
             <label htmlFor="worker-name">{t.name}</label>
             <input id="worker-name" type="text" autoComplete="off" maxLength={40} value={name} aria-invalid={problem === 'worker-name'} onChange={(event) => { setName(event.target.value); }} />
@@ -133,7 +153,7 @@ export function HireForm({ office, connections, worker, texts, language, go, fro
         <aside className="card summary">
           <Avatar worker={{ id: worker?.id ?? '', name: name || '?' }} workers={office.workers} large />
           <h2>{name}</h2>
-          <p className="hint">{texts.roles[role].name}<br />{texts.modes[mode].name}</p>
+          <p className="hint">{jobOf({ role, position: role === 'custom' ? position : '' }, texts)}<br />{texts.modes[mode].name}</p>
           <ProblemLine problem={problem} texts={texts} />
           <button type="submit" className="main-button" aria-disabled={busy}>{worker ? t.save : t.submit}</button>
           <p className="hint">{t.free}</p>

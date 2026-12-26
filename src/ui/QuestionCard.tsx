@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { Decision, Question, TaskView } from '../shared/office';
 import { fill, type Texts } from '../shared/texts';
 import { Icon } from './Icon';
-import { Avatar, whoAndWhere, type Page, type ScreenProps } from './parts';
+import { Avatar, jobOf, whoAndWhere, type Page, type ScreenProps } from './parts';
 import { useDraft } from './useOffice';
 
 interface QuestionCardProps extends Pick<ScreenProps, 'office' | 'texts'> {
@@ -66,7 +66,7 @@ export function QuestionCard({ task, question, office, texts, go }: QuestionCard
               <h2>{t.titles[kind]}</h2>
               <div className="error">{reasons}<p>{t.dangerNote}</p></div>
               <dl>
-                {place && <><dt>{t.who}</dt><dd>{place.worker.name}, {texts.roles[place.worker.role].name}</dd><dt>{t.task}</dt><dd>{task.title}</dd><dt>{t.where}</dt><dd>{place.project.name}<br /><small>{place.project.path}</small></dd></>}
+                {place && <><dt>{t.who}</dt><dd>{place.worker.name}, {jobOf(place.worker, texts)}</dd><dt>{t.task}</dt><dd>{task.title}</dd><dt>{t.where}</dt><dd>{place.project.name}<br /><small>{place.project.path}</small></dd></>}
                 {why && <><dt>{t.why}</dt><dd>«{why}»</dd></>}
               </dl>
               <p className="hint">{t.whole}</p>

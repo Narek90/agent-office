@@ -3,7 +3,7 @@ import { isEnded } from '../shared/office';
 import { dollars, spentWords, whole } from '../shared/money';
 import { fill } from '../shared/texts';
 import { spentToday } from './Money';
-import { Avatar, BackLink, Heading, ProblemLine, type ScreenProps } from './parts';
+import { Avatar, BackLink, Heading, jobOf, ProblemLine, type ScreenProps } from './parts';
 import { useAction, useDraft } from './useOffice';
 
 interface GiveTaskProps extends ScreenProps { workerId: string | null; projectId: string | null }
@@ -44,7 +44,7 @@ export function GiveTask({ office, texts, language, go, from, workerId, projectI
                 <label key={worker.id} className="option option-person">
                   <input type="radio" name="worker" checked={worker.id === chosenWorker} onChange={() => { setWorker(worker.id); }} />
                   <Avatar worker={worker} workers={office.workers} />
-                  <span><b>{worker.name}</b><small>{texts.roles[worker.role].name}</small><small>{jobs > 0 ? fill(t.jobs, { count: String(jobs) }) : t.noJobs}</small></span>
+                  <span><b>{worker.name}</b><small>{jobOf(worker, texts)}</small><small>{jobs > 0 ? fill(t.jobs, { count: String(jobs) }) : t.noJobs}</small></span>
                 </label>
               );
             })}

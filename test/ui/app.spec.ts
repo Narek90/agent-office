@@ -111,7 +111,7 @@ test('the window is isolated from the system', async ({ launch }) => {
     const scope = globalThis as unknown as Record<string, unknown>;
     return { require: typeof scope['require'], process: typeof scope['process'], methods: Object.keys(scope['office'] as object).sort() };
   })).toEqual({ require: 'undefined', process: 'undefined', methods: [
-    'addConnection', 'addProject', 'answerQuestion', 'checkConnection', 'checkUpdate', 'continueInterrupted', 'continueTask', 'fireWorker', 'getAppInfo', 'getChanges', 'getOffice', 'getTask', 'getUpdate',
+    'addConnection', 'addProject', 'answerQuestion', 'askHr', 'cancelHr', 'checkConnection', 'checkUpdate', 'continueInterrupted', 'continueTask', 'fireWorker', 'getAppInfo', 'getChanges', 'getOffice', 'getTask', 'getUpdate',
     'giveTask', 'installUpdate', 'listConnections', 'makeReport', 'onOfficeChange', 'onOpenTask', 'onUpdateChange', 'openLicenses', 'openPage', 'removeConnection', 'removeProject', 'replaceKey', 'returnWorker', 'saveReport', 'saveWorker', 'setLanguage',
     'setLimit', 'setNotifications', 'setSpendingLimits', 'setTheme', 'stopTask', 'undoEdits',
   ] });

@@ -31,10 +31,13 @@ const words = workerWords(texts.ru.worker);
 export const prices: Record<string, Price> = {
   paid: { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 }, local: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
 };
+/** The address of the model service, for tests that really ask it. */
+let address: string;
+export const serveAt = (next: string): void => { address = next; };
 export const saveConnections = (...models: string[]): void => {
   const model = (id: string) => ({ id, name: id, contextTokens: 100_000, outputTokens: 8_000, price: prices[id] ?? null });
   writeFileSync(join(data, 'connections.json'), JSON.stringify({ connections: [{
-    id: 'c', service: 'other', name: 'x', address: 'http://127.0.0.1:9/v1', key: null, problem: null, checkedAt: '', suggested: {}, smallContext: null, models: models.map(model),
+    id: 'c', service: 'other', name: 'x', address, key: null, problem: null, checkedAt: '', suggested: {}, smallContext: null, models: models.map(model),
   }] }));
   connections = new Connections({ file: join(data, 'connections.json'), vault: { available: () => Promise.resolve(false), encrypt: (x) => Promise.resolve(x), decrypt: (x) => Promise.resolve(x) } });
 };
@@ -58,6 +61,7 @@ beforeEach(() => {
   news = [];
   money = [];
   prepare = () => undefined;
+  address = 'http://127.0.0.1:9/v1';
   saveConnections('m', 'm2');
   open();
 });

@@ -12,6 +12,8 @@ export interface Worker {
   id: string;
   name: string;
   role: Role;
+  /** The name of the person's own role. Workers of older versions have none. */
+  position?: string;
   instruction: string;
   connectionId: string;
   modelId: string;
@@ -122,6 +124,8 @@ export interface OfficeView {
   tasks: TaskView[];
   limit: number;
   spendingLimits: SpendingLimits;
+  /** What the HR agent has used, day by day. */
+  hiring: DaySpent[];
 }
 
 export interface TaskDetails { task: TaskView; entries: Entry[] }

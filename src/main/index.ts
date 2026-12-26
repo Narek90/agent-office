@@ -151,6 +151,8 @@ function start(): void {
     getOffice: () => openOffice.view(),
     getTask: (id) => openOffice.details(id),
     saveWorker: (draft) => openOffice.saveWorker(draft),
+    askHr: (request) => openOffice.askHr(request),
+    cancelHr: () => { openOffice.cancelHr(); },
     fireWorker: (id) => openOffice.fireWorker(id),
     returnWorker: (id) => openOffice.returnWorker(id),
     addProject: async () => {

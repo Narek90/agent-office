@@ -6,7 +6,8 @@ import {
   type Decision, type Entry, type FileChange, type OfficeProblem, type OfficeResult, type OfficeView, type Project, type Reason,
   type TaskDetails, type TaskState, type TaskView, type UndoResult, type Wait, type Worker, type WorkerDraft,
 } from '../shared/office';
-import type { Price } from '../shared/connections';
+import type { ModelInfo, Price } from '../shared/connections';
+import { hiring, longestPosition, type HrProblem, type HrRequest, type HrResult } from '../shared/hr';
 import type { NewsKind } from '../shared/settings';
 import { limitState, sum, tokensOf, type SpendingLimits } from '../shared/spending';
 import type { Admission } from '../proxy/model-proxy';
@@ -14,6 +15,7 @@ import type { MeasuredUsage } from '../proxy/usage-meter';
 import type { Connections } from './connections/connections';
 import { EngineRoom, type EngineSettings } from './engine-room';
 import { copyBeforeEdit, exists, printOf } from './file-copies';
+import { askHr, HrError } from './hr';
 import { checkNewProject, checkProject, FolderError, overlap, type PrivatePlaces } from './folders';
 import { isFree } from './spending/cost';
 import { Spending } from './spending/spending';
@@ -41,6 +43,8 @@ export interface WorkerWords {
   undone(files: string[]): string;
   /** Goes into the name of a file that is kept beside. */
   besideMark: string;
+  /** The language of the HR agent's answers, in English. */
+  hrLanguage: string;
 }
 
 export interface OfficeOptions {
@@ -113,6 +117,7 @@ export class Office {
   private changeTimer: NodeJS.Timeout | null = null;
   private saveTimer: NodeJS.Timeout | null = null;
   private closing: Promise<void> | null = null;
+  private hr: { stop: AbortController; ended: Promise<unknown> } | null = null;
 
   constructor(private readonly options: OfficeOptions) {
     const { store, connections, createEngine } = options;
@@ -129,7 +134,7 @@ export class Office {
 
   view(): OfficeView {
     return {
-      workers: this.workers, projects: this.projects, limit: this.limit, spendingLimits: this.spendingLimits,
+      workers: this.workers, projects: this.projects, limit: this.limit, spendingLimits: this.spendingLimits, hiring: this.spending.of(hiring),
       tasks: this.tasks.map((task) => this.taskView(task)).reverse(),
     };
   }
@@ -151,14 +156,48 @@ export class Office {
       const name = draft.name.trim().slice(0, 40);
       if (name === '') throw new Refuse('worker-name');
       if (!roles.includes(draft.role) || !modes.includes(draft.mode)) throw new Refuse('unexpected');
-      if (!this.modelExists(draft)) throw new Refuse('worker-model');
+      if (!this.modelOf(draft)) throw new Refuse('worker-model');
       const known = draft.id === null ? null : this.workerOf(draft.id);
       const { role, connectionId, modelId, mode } = draft;
       this.putWorker({
-        id: known?.id ?? randomUUID(), name, role, instruction: draft.instruction.trim(), connectionId, modelId, mode, fired: known?.fired ?? false,
+        id: known?.id ?? randomUUID(), name, role, ...(role === 'custom' ? { position: (draft.position ?? '').trim().slice(0, longestPosition) } : {}), instruction: draft.instruction.trim(), connectionId, modelId, mode, fired: known?.fired ?? false,
       });
       return known?.id ?? this.workers.at(-1)?.id ?? '';
     });
+  }
+
+  /** Works only when the person asks, and hires nobody: the person reads the proposal first. */
+  async askHr({ position: typed, connectionId, modelId }: HrRequest): Promise<HrResult> {
+    const refuse = (problem: HrProblem): HrResult => ({ ok: false, problem });
+    const position = typed.trim().slice(0, longestPosition);
+    if (position === '') return refuse('position');
+    const model = this.modelOf({ connectionId, modelId });
+    if (!model) return refuse('worker-model');
+    if (this.isDayOver(model.price)) return refuse('day-limit');
+    if (this.closing) return { ok: false, problem: null };
+    this.cancelHr();
+    const stop = new AbortController();
+    const asked = askHr({
+      connections: this.options.connections, connectionId, model, position, language: this.options.words().hrLanguage, signal: stop.signal,
+      admit: () => ({ count: (usage) => { this.count(hiring, { connectionId, modelId, price: model.price }, usage); } }),
+    });
+    const current = { stop, ended: asked.catch(() => undefined) };
+    this.hr = current;
+    try {
+      return { ok: true, proposal: await asked };
+    } catch (error) {
+      if (stop.signal.aborted) return { ok: false, problem: null };
+      if (error instanceof HrError) return refuse(error.problem);
+      console.error('The HR agent has failed:', error);
+      return refuse('unexpected');
+    } finally {
+      if (this.hr === current) this.hr = null;
+    }
+  }
+
+  /** The service stops writing, so the rest of the answer costs nothing. */
+  cancelHr(): void {
+    this.hr?.stop.abort();
   }
 
   /** Stops the worker's tasks. Files and history stay. */
@@ -386,7 +425,9 @@ export class Office {
     }
     this.saveEntries();
     if (this.changeTimer) clearTimeout(this.changeTimer);
+    this.cancelHr();
     try {
+      await this.hr?.ended;
       await this.room.close();
     } finally {
       this.saveEntries();
@@ -411,7 +452,7 @@ export class Office {
       if (this.waits.get(task.id) !== null) continue;
       const worker = this.workerOf(task.workerId);
       // The engine learns about new connections only when it starts, and that would interrupt the others.
-      if (this.modelExists(worker) && !this.room.fits(worker.connectionId, worker.modelId) && this.runs.size > 0) this.waits.set(task.id, { kind: 'engine' });
+      if (this.modelOf(worker) && !this.room.fits(worker.connectionId, worker.modelId) && this.runs.size > 0) this.waits.set(task.id, { kind: 'engine' });
       else this.begin(task, worker);
     }
   }
@@ -438,7 +479,7 @@ export class Office {
     const { task, project } = run;
     const { connectionId, modelId } = worker;
     checkProject(project.path);
-    if (!this.modelExists(worker)) throw new TaskError('no-model');
+    if (!this.modelOf(worker)) throw new TaskError('no-model');
     const engine = await this.room.get(connectionId, modelId);
     // Others could be waiting for this engine.
     this.schedule();
@@ -563,14 +604,14 @@ export class Office {
       this.stopAll((task) => task === run.task, reason);
       return { refuse: 'The limit set by the user is reached' };
     }
-    return { count: (usage) => { this.count(run, usage); } };
+    return { count: (usage) => { this.count(run.task.id, run.model, usage); } };
   }
 
   /** Also after a stop: the service takes money for the part that it has already written. */
-  private count({ task, model }: Run, usage: MeasuredUsage): void {
+  private count(id: string, model: Run['model'], usage: MeasuredUsage): void {
     const { dayMoney } = this.spendingLimits;
     const before = limitState(this.spending.today().cost, dayMoney);
-    this.spending.add(task.id, model, usage);
+    this.spending.add(id, model, usage);
     const { cost } = this.spending.today();
     const after = limitState(cost, dayMoney);
     this.changed();
@@ -593,8 +634,12 @@ export class Office {
     return this.tokensOf(task) - (task.usedBefore ?? 0);
   }
 
-  private priceOf({ connectionId, modelId }: Worker): Price | null {
-    return this.options.connections.list().find(({ id }) => id === connectionId)?.models.find(({ id }) => id === modelId)?.price ?? null;
+  private priceOf(worker: Worker): Price | null {
+    return this.modelOf(worker)?.price ?? null;
+  }
+
+  private modelOf({ connectionId, modelId }: { connectionId: string; modelId: string }): ModelInfo | null {
+    return this.options.connections.list().find(({ id }) => id === connectionId)?.models.find(({ id }) => id === modelId) ?? null;
   }
 
   private asked(run: Run, event: Extract<EngineEvent, { type: 'permission' }>): void {
@@ -826,10 +871,6 @@ export class Office {
       retry: run && !run.stopping ? run.retry : null,
       spent: this.spending.of(id), portion: this.portionOf(task),
     };
-  }
-
-  private modelExists({ connectionId, modelId }: { connectionId: string; modelId: string }): boolean {
-    return this.options.connections.list().some(({ id, models }) => id === connectionId && models.some((model) => model.id === modelId));
   }
 
   private workerOf(id: string): Worker {

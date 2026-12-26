@@ -43,6 +43,8 @@ export function BackLink({ texts, go, from }: Pick<ScreenProps, 'texts' | 'go' |
   return <button type="button" className="back" onClick={() => { go({ name: from }); }}><Icon name="back" />{texts.nav[from]}</button>;
 }
 
+export const jobOf = ({ role, position }: Pick<Worker, 'role' | 'position'>, texts: Texts): string => position || texts.roles[role].name;
+
 /** The colour depends on the place in the team, so it stays the same everywhere. */
 export function Avatar({ worker, workers, large = false }: { worker: Pick<Worker, 'id' | 'name'>; workers: readonly Worker[]; large?: boolean }) {
   const place = workers.findIndex(({ id }) => id === worker.id);
