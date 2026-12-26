@@ -240,7 +240,7 @@ it('the data of the previous version gets a place for the spending', async () =>
   await office.close();
   const file = join(data, 'office.db');
   const old = new DatabaseSync(file);
-  old.exec('DROP TABLE usage; PRAGMA user_version = 2;');
+  old.exec('DROP TABLE usage; DROP TABLE teams; PRAGMA user_version = 2;');
   old.close();
   open();
   expect(office.view().workers.map(({ id }) => id)).toEqual([worker]);

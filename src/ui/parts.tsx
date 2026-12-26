@@ -10,6 +10,8 @@ export type Page =
   | { name: Section }
   | { name: 'hire'; workerId: string | null }
   | { name: 'give'; workerId: string | null; projectId: string | null }
+  | { name: 'give-team' }
+  | { name: 'team'; teamId: string }
   | { name: 'task'; taskId: string };
 
 export interface ScreenProps {

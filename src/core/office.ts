@@ -8,6 +8,7 @@ import {
 } from '../shared/office';
 import type { ModelInfo, Price } from '../shared/connections';
 import { hiring, longestPosition, type HrProblem, type HrRequest, type HrResult } from '../shared/hr';
+import { longestPart, longestTitle, mostParts, planning, type PlanRequest, type PlanResult, type StepKind, type TeamDraft, type TeamStep, type TeamWork } from '../shared/team-work';
 import type { NewsKind } from '../shared/settings';
 import { limitState, sum, tokensOf, type SpendingLimits } from '../shared/spending';
 import type { Admission } from '../proxy/model-proxy';
@@ -15,7 +16,8 @@ import type { MeasuredUsage } from '../proxy/usage-meter';
 import type { Connections } from './connections/connections';
 import { EngineRoom, type EngineSettings } from './engine-room';
 import { copyBeforeEdit, exists, printOf } from './file-copies';
-import { askHr, HrError } from './hr';
+import { AnswerError, type ModelQuestion } from './ask-model';
+import { askHr } from './hr';
 import { checkNewProject, checkProject, FolderError, overlap, type PrivatePlaces } from './folders';
 import { isFree } from './spending/cost';
 import { Spending } from './spending/spending';
@@ -26,6 +28,7 @@ import { readQuestion, shortPath, targetOf, type ReadQuestion } from './tasks/qu
 import { isLost, modelReason, startReason, TaskError } from './tasks/reasons';
 import { mayHaveSecrets } from './tasks/secrets';
 import { assertMove } from './tasks/states';
+import { makePlan, membersOf, namesIn, nextMove, readFixes } from './team-work';
 import { chainsOf, keepBeside, putBack, stateOf } from './undo';
 
 /** What the program itself says to a worker, in the language of the person. */
@@ -45,6 +48,11 @@ export interface WorkerWords {
   besideMark: string;
   /** The language of the HR agent's answers, in English. */
   hrLanguage: string;
+  /** What a worker is by profession. */
+  job(worker: Worker): string;
+  /** The words for one step of the work of a team. */
+  teamStep(step: { kind: StepKind; goal: string; plan: string; title: string; text: string; reports: { name: string; title: string; text: string }[]; members: string }): string;
+  stepTitle(kind: StepKind): string;
 }
 
 export interface OfficeOptions {
@@ -99,6 +107,9 @@ class Refuse extends Error {
 
 const now = (): string => new Date().toISOString();
 const abortTimeout = 10_000;
+/** What a worker of a team is told about the others: the last reports, and not all of each one. */
+const longestMemory = 6;
+const longestReport = 3_000;
 /** The engine confirms a stop when it has asked Windows to end the command, which takes a moment longer. */
 const commandEnds = 1_500;
 
@@ -117,7 +128,9 @@ export class Office {
   private changeTimer: NodeJS.Timeout | null = null;
   private saveTimer: NodeJS.Timeout | null = null;
   private closing: Promise<void> | null = null;
-  private hr: { stop: AbortController; ended: Promise<unknown> } | null = null;
+  private teams: TeamWork[];
+  /** A request of the HR agent or for a plan. */
+  private asking: { stop: AbortController; ended: Promise<unknown> } | null = null;
 
   constructor(private readonly options: OfficeOptions) {
     const { store, connections, createEngine } = options;
@@ -127,14 +140,17 @@ export class Office {
     this.workers = store.workers();
     this.projects = store.projects();
     this.tasks = store.tasks();
+    this.teams = store.teams();
     this.room = new EngineRoom(connections, createEngine, (event) => { this.receive(event); }, (request) => this.admit(request));
     // Nothing starts by itself after an interruption: work costs money, so the person decides.
     for (const task of this.tasks) if (!isEnded(task)) this.move(task, 'stopped', 'app-closed');
+    for (const team of this.teams) if (team.state === 'working') this.changeTeam(team, { state: 'paused' });
   }
 
   view(): OfficeView {
     return {
-      workers: this.workers, projects: this.projects, limit: this.limit, spendingLimits: this.spendingLimits, hiring: this.spending.of(hiring),
+      workers: this.workers, projects: this.projects, limit: this.limit, spendingLimits: this.spendingLimits, hiring: this.spending.of(hiring), planning: this.spending.of(planning),
+      teams: [...this.teams].reverse(),
       tasks: this.tasks.map((task) => this.taskView(task)).reverse(),
     };
   }
@@ -173,31 +189,120 @@ export class Office {
     if (position === '') return refuse('position');
     const model = this.modelOf({ connectionId, modelId });
     if (!model) return refuse('worker-model');
-    if (this.isDayOver(model.price)) return refuse('day-limit');
+    const asked = await this.ask(hiring, connectionId, model, (question) => askHr(question, position, this.options.words().hrLanguage));
+    return asked.ok ? { ok: true, proposal: asked.answer } : asked;
+  }
+
+  /** The lead only offers a plan. The person reads it, changes it and starts it. */
+  async planTeam({ projectId, leadId, workerIds, text: typed }: PlanRequest): Promise<PlanResult> {
+    try {
+      const text = typed.trim();
+      if (text === '') throw new Refuse('task-text');
+      const project = this.projectOf(projectId);
+      if (project.removed) throw new Refuse('project-removed');
+      const lead = this.workerOf(leadId);
+      const workers = [...new Set(workerIds)].map((id) => this.workerOf(id));
+      if (workers.length === 0) throw new Refuse('team-workers');
+      if ([lead, ...workers].some(({ fired }) => fired)) throw new Refuse('worker-fired');
+      const model = this.modelOf(lead);
+      if (!model) return { ok: false, problem: 'no-model' };
+      checkProject(project.path);
+      const asked = await this.ask(planning, lead.connectionId, model, (question) => (
+        makePlan(question, workers.map((worker) => ({ ...worker, job: this.options.words().job(worker) })), namesIn(project.path), text)));
+      return asked.ok ? { ok: true, parts: asked.answer } : asked;
+    } catch (error) {
+      if (error instanceof Refuse || error instanceof FolderError) return { ok: false, problem: error.problem };
+      throw error;
+    }
+  }
+
+  /** One question to a model at a time. Its money counts towards the day. */
+  private async ask<Answer>(purpose: string, connectionId: string, model: ModelInfo, run: (question: ModelQuestion) => Promise<Answer>):
+  Promise<{ ok: true; answer: Answer } | { ok: false; problem: HrProblem } | { ok: false; problem: null }> {
+    if (this.isDayOver(model.price)) return { ok: false, problem: 'day-limit' };
     if (this.closing) return { ok: false, problem: null };
-    this.cancelHr();
+    this.cancelAsking();
     const stop = new AbortController();
-    const asked = askHr({
-      connections: this.options.connections, connectionId, model, position, language: this.options.words().hrLanguage, signal: stop.signal,
-      admit: () => ({ count: (usage) => { this.count(hiring, { connectionId, modelId, price: model.price }, usage); } }),
+    const asked = run({
+      connections: this.options.connections, connectionId, model, signal: stop.signal,
+      admit: () => ({ count: (usage) => { this.count(purpose, { connectionId, modelId: model.id, price: model.price }, usage); } }),
     });
     const current = { stop, ended: asked.catch(() => undefined) };
-    this.hr = current;
+    this.asking = current;
     try {
-      return { ok: true, proposal: await asked };
+      return { ok: true, answer: await asked };
     } catch (error) {
       if (stop.signal.aborted) return { ok: false, problem: null };
-      if (error instanceof HrError) return refuse(error.problem);
-      console.error('The HR agent has failed:', error);
-      return refuse('unexpected');
+      if (error instanceof AnswerError) return { ok: false, problem: error.problem };
+      console.error('A question to a model has failed:', error);
+      return { ok: false, problem: 'unexpected' };
     } finally {
-      if (this.hr === current) this.hr = null;
+      if (this.asking === current) this.asking = null;
     }
   }
 
   /** The service stops writing, so the rest of the answer costs nothing. */
-  cancelHr(): void {
-    this.hr?.stop.abort();
+  cancelAsking(): void {
+    this.asking?.stop.abort();
+  }
+
+  startTeam({ projectId, leadId, text: typed, parts, limit }: TeamDraft): OfficeResult {
+    return this.attempt(() => {
+      const text = typed.trim();
+      if (text === '') throw new Refuse('task-text');
+      if (this.projectOf(projectId).removed) throw new Refuse('project-removed');
+      if (parts.length === 0 || parts.length > mostParts || parts.some((part) => part.text.trim() === '')) throw new Refuse('team-part');
+      const workers = [leadId, ...parts.map(({ workerId }) => workerId)].map((id) => this.workerOf(id));
+      if (workers.some(({ fired }) => fired)) throw new Refuse('worker-fired');
+      if (workers.some((worker) => !this.modelOf(worker))) throw new Refuse('worker-model');
+      if (workers.some((worker) => this.isDayOver(this.priceOf(worker)))) throw new Refuse('day-limit');
+      const team: TeamWork = {
+        id: randomUUID(), title: titleOf(text), text, projectId, leadId, state: 'working', problem: null, limit, usedBefore: 0, createdAt: now(), endedAt: null,
+        steps: parts.map((part) => ({
+          kind: 'part', workerId: part.workerId, title: part.title.trim().slice(0, longestTitle) || titleOf(part.text.trim()), text: part.text.trim().slice(0, longestPart),
+          together: part.together, taskId: null, skipped: false,
+        })),
+      };
+      this.options.store.saveTeam(team);
+      this.teams.push(team);
+      this.schedule();
+      return team.id;
+    });
+  }
+
+  /** After a pause or a stop. The person agrees to more work, so the limit of the team begins again. */
+  resumeTeam(id: string, skip: boolean): OfficeResult {
+    return this.attempt(() => {
+      const team = this.teamOf(id);
+      if (team.state !== 'paused' && team.state !== 'stopped') throw new Refuse('unexpected');
+      if (this.projectOf(team.projectId).removed) throw new Refuse('project-removed');
+      const failed = (step: TeamStep): boolean => !step.skipped && step.taskId !== null && this.tasks.some((task) => task.id === step.taskId && (task.state === 'error' || task.state === 'stopped'));
+      const steps = team.steps.map((step, index) => {
+        // Without a failed task it is the next step that could not begin.
+        const isNext = !team.steps.some(failed) && index === team.steps.findIndex((other) => other.taskId === null && !other.skipped);
+        return skip && (failed(step) || isNext) ? { ...step, skipped: true } : step;
+      });
+      const next: Partial<TeamWork> = { steps, usedBefore: this.costOf(team), problem: null };
+      this.options.store.saveTeam({ ...team, ...next });
+      Object.assign(team, next);
+      for (const { taskId } of team.steps.filter(failed)) {
+        const result = this.continueTask(taskId ?? '', '');
+        if (!result.ok) throw new Refuse(result.problem);
+      }
+      this.changeTeam(team, { state: 'working', endedAt: null });
+      this.schedule();
+      return id;
+    });
+  }
+
+  stopTeam(id: string): OfficeResult {
+    return this.attempt(() => {
+      const team = this.teamOf(id);
+      if (team.state === 'done') throw new Refuse('unexpected');
+      this.changeTeam(team, { state: 'stopped', problem: null, endedAt: now() });
+      this.stopAll((task) => task.teamId === id, 'by-you');
+      return id;
+    });
   }
 
   /** Stops the worker's tasks. Files and history stay. */
@@ -287,7 +392,10 @@ export class Office {
         this.options.store.saveTask(next);
         if (text !== '') this.options.store.saveEntry(id, { key: randomUUID(), at, kind: 'you', text });
       });
+      const failed = task.state !== 'done';
       Object.assign(task, next);
+      const team = this.teams.find((item) => item.id === task.teamId);
+      if (team?.state === 'paused' && failed) this.changeTeam(team, { state: 'working', problem: null, usedBefore: this.costOf(team) });
       this.schedule();
       return id;
     });
@@ -425,9 +533,9 @@ export class Office {
     }
     this.saveEntries();
     if (this.changeTimer) clearTimeout(this.changeTimer);
-    this.cancelHr();
+    this.cancelAsking();
     try {
-      await this.hr?.ended;
+      await this.asking?.ended;
       await this.room.close();
     } finally {
       this.saveEntries();
@@ -439,13 +547,14 @@ export class Office {
   private schedule(): void {
     this.changed();
     if (this.closing) return;
+    for (const team of this.teams) if (team.state === 'working') this.advance(team);
     // They do not wait for the next day: nothing may begin to spend money while nobody is there.
     for (const task of this.tasks) {
       if (task.state === 'queued' && !this.runs.has(task.id) && this.isDayOver(this.priceOf(this.workerOf(task.workerId)))) this.move(task, 'stopped', 'day-limit');
     }
     const queued = this.tasks.filter(({ id, state }) => state === 'queued' && !this.runs.has(id)).sort((a, b) => a.queuedAt.localeCompare(b.queuedAt));
     const places = queued.map((task): Place => ({
-      id: task.id, path: this.projectOf(task.projectId).path, writes: this.workerOf(task.workerId).mode !== 'look',
+      id: task.id, path: this.projectOf(task.projectId).path, writes: this.modeOf(task) !== 'look',
     }));
     this.waits = planQueue([...this.runs.values()], places, this.limit);
     for (const task of queued) {
@@ -457,7 +566,130 @@ export class Office {
     }
   }
 
-  private begin(task: SavedTask, worker: Worker): void {
+  private modeOf(task: SavedTask): Worker['mode'] {
+    return task.look ? 'look' : this.workerOf(task.workerId).mode;
+  }
+
+  /** Gives the next steps of a team to its workers, or finds out that it has to stop. */
+  private advance(team: TeamWork): void {
+    const project = this.projectOf(team.projectId);
+    if (project.removed) {
+      this.changeTeam(team, { state: 'stopped', problem: 'project-removed', endedAt: now() });
+      return;
+    }
+    const looks = (step: TeamStep): boolean => step.kind === 'check' || step.kind === 'final' || this.workerOf(step.workerId).mode === 'look';
+    const move = nextMove(team.steps, (id) => (this.runs.has(id) ? 'busy' : this.tasks.find((task) => task.id === id)?.state ?? 'error'), looks);
+    if (move.kind === 'wait') return;
+    if (move.kind === 'pause') {
+      this.changeTeam(team, { state: 'paused' });
+      return;
+    }
+    if (move.kind === 'ended') {
+      const more = this.moreSteps(team, move.last);
+      if (more.length === 0) {
+        this.changeTeam(team, { state: 'done', endedAt: now() });
+        this.tellAbout(team, 'done');
+        return;
+      }
+      this.changeTeam(team, { steps: [...team.steps, ...more] });
+      this.advance(team);
+      return;
+    }
+    const workers = move.steps.map((step) => this.workerOf(step.workerId));
+    const problem: OfficeProblem | null = workers.some(({ fired }) => fired) ? 'worker-fired' : workers.some((worker) => !this.modelOf(worker)) ? 'worker-model'
+      : workers.some((worker) => this.isDayOver(this.priceOf(worker))) ? 'day-limit' : this.isTeamOver(team) ? 'team-limit' : null;
+    if (problem) {
+      this.changeTeam(team, { state: 'paused', problem });
+      // About the limit of the day the person is told anyway.
+      if (problem !== 'day-limit') this.tellAbout(team, problem === 'team-limit' ? 'limit' : 'error');
+      return;
+    }
+    const at = now();
+    const begun = new Map(move.steps.map((step): [TeamStep, SavedTask] => [step, {
+      id: randomUUID(), workerId: step.workerId, projectId: team.projectId, title: step.title, state: 'queued', reason: null, detail: '',
+      createdAt: at, queuedAt: at, startedAt: null, endedAt: null, sessionId: null, unsent: this.wordsFor(team, step), mode: null, grants: [], notice: null,
+      teamId: team.id, look: step.kind === 'check' || step.kind === 'final',
+    }]));
+    const steps = team.steps.map((step) => ({ ...step, taskId: begun.get(step)?.id ?? step.taskId }));
+    try {
+      this.options.store.together(() => {
+        for (const task of begun.values()) {
+          this.options.store.saveTask(task);
+          this.options.store.saveEntry(task.id, { key: randomUUID(), at, kind: 'you', text: task.unsent ?? '' });
+        }
+        this.options.store.saveTeam({ ...team, steps });
+      });
+    } catch (error) {
+      console.error('The next part of a team was not saved:', error);
+      this.changeTeam(team, { state: 'paused', problem: 'not-saved' });
+      return;
+    }
+    team.steps = steps;
+    this.tasks.push(...begun.values());
+  }
+
+  /** The news opens the last task. Without one the person has only just pressed the button and sees it anyway. */
+  private tellAbout(team: TeamWork, kind: NewsKind): void {
+    const id = team.steps.findLast(({ taskId, skipped }) => taskId !== null && !skipped)?.taskId;
+    if (id) this.options.onNews(kind, { id, title: team.title, worker: this.workerOf(team.leadId).name });
+  }
+
+  /** The parts are ready: the lead checks them, then what it has found is repaired once, then it looks again. */
+  private moreSteps(team: TeamWork, last: TeamStep | null): TeamStep[] {
+    if (!last) return [];
+    const words = this.options.words();
+    const step = (kind: StepKind, workerId: string, text = ''): TeamStep => ({ kind, workerId, title: words.stepTitle(kind), text, together: false, taskId: null, skipped: false });
+    if (last.kind === 'part') return team.steps.some(({ kind }) => kind === 'check') ? [] : [step('check', team.leadId)];
+    if (last.kind === 'fix') return team.steps.some(({ kind }) => kind === 'final') ? [] : [step('final', team.leadId)];
+    if (last.kind === 'final' || team.steps.some(({ kind }) => kind === 'fix')) return [];
+    return readFixes(this.reportOf(last), membersOf(team)).map(({ workerId, text }) => step('fix', workerId, text));
+  }
+
+  /** The last words of a worker in its task. */
+  private reportOf({ taskId }: TeamStep): string {
+    const entry = taskId === null ? undefined : this.options.store.entries(taskId).findLast(({ kind }) => kind === 'worker');
+    return entry?.kind === 'worker' ? entry.text : '';
+  }
+
+  private wordsFor(team: TeamWork, step: TeamStep): string {
+    const words = this.options.words();
+    const nameOf = (id: string): string => this.workerOf(id).name;
+    const members = membersOf(team);
+    return words.teamStep({
+      kind: step.kind, goal: team.text, title: step.title, text: step.text,
+      plan: team.steps.filter(({ kind }) => kind === 'part').map(({ workerId, title }, index) => `${String(index + 1)}. ${nameOf(workerId)}: ${title}`).join('\n'),
+      members: members.map((id, index) => `${String(index + 1)} = ${nameOf(id)}`).join(', '),
+      reports: team.steps.filter(({ taskId, skipped }) => taskId !== null && !skipped).slice(-longestMemory)
+        .map((done) => ({ name: nameOf(done.workerId), title: done.title, text: this.reportOf(done).slice(0, longestReport) })).filter(({ text }) => text !== ''),
+    });
+  }
+
+  private changeTeam(team: TeamWork, changes: Partial<TeamWork>): void {
+    Object.assign(team, changes);
+    try {
+      this.options.store.saveTeam(team);
+    } catch (error) {
+      console.error('The work of a team was not saved:', error);
+    }
+    this.changed();
+  }
+
+  private teamOf(id: string): TeamWork {
+    const found = this.teams.find((team) => team.id === id);
+    if (!found) throw new Refuse('unexpected');
+    return found;
+  }
+
+  private costOf({ id }: TeamWork): number {
+    return sum(this.tasks.filter(({ teamId }) => teamId === id).flatMap((task) => this.spending.of(task.id))).cost;
+  }
+
+  private isTeamOver(team: TeamWork): boolean {
+    return team.limit !== null && this.costOf(team) - team.usedBefore >= team.limit;
+  }
+
+  private begin(task: SavedTask, hired: Worker): void {
+    const worker: Worker = { ...hired, mode: this.modeOf(task) };
     const project = this.projectOf(task.projectId);
     const run: Run = {
       id: task.id, path: project.path, writes: worker.mode !== 'look', task, project, engine: null,
@@ -599,7 +831,8 @@ export class Office {
     const run = sessionId === null ? undefined : this.sessions.get(sessionId);
     if (!run || run.stopping || !this.isCurrent(run) || run.model.connectionId !== connectionId) return { refuse: 'This request belongs to no working task' };
     const { taskTokens } = this.spendingLimits;
-    const reason = this.isDayOver(run.model.price) ? 'day-limit' : taskTokens !== null && this.portionOf(run.task) >= taskTokens ? 'task-limit' : null;
+    const reason = this.isDayOver(run.model.price) ? 'day-limit' : taskTokens !== null && this.portionOf(run.task) >= taskTokens ? 'task-limit'
+      : this.teams.some((team) => team.id === run.task.teamId && this.isTeamOver(team)) && !isFree(run.model.price) ? 'team-limit' : null;
     if (reason) {
       this.stopAll((task) => task === run.task, reason);
       return { refuse: 'The limit set by the user is reached' };
@@ -820,7 +1053,9 @@ export class Office {
     Object.assign(task, { state, reason, detail, ...(isEnded({ state }) ? { endedAt: now() } : {}) });
     this.save(task);
     this.changed();
-    const kind = reason === 'engine-crashed' ? 'error' : reason === 'task-limit' ? 'limit' : state;
+    const kind = reason === 'engine-crashed' ? 'error' : reason === 'task-limit' || reason === 'team-limit' ? 'limit' : state;
+    // About a team the person hears once, when all of it is ready.
+    if (kind === 'done' && task.teamId !== undefined) return;
     if (kind === 'waiting' || kind === 'done' || kind === 'error' || kind === 'limit') {
       this.options.onNews(kind, { id: task.id, title: task.title, worker: this.workerOf(task.workerId).name });
     }
@@ -869,7 +1104,7 @@ export class Office {
       })) : [],
       action: run && !run.stopping ? run.action : null,
       retry: run && !run.stopping ? run.retry : null,
-      spent: this.spending.of(id), portion: this.portionOf(task),
+      spent: this.spending.of(id), portion: this.portionOf(task), ...(task.teamId === undefined ? {} : { teamId: task.teamId }),
     };
   }
 

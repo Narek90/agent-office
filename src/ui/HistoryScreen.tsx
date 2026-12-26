@@ -1,6 +1,7 @@
 import { Fragment, useState } from 'react';
 import { begunAt, byDay, everything, findSpending, findTasks, historyStates, periods, spendingViews, type HistoryFilter, type Period, type SpendingView } from '../shared/history';
 import { hiring } from '../shared/hr';
+import { planning } from '../shared/team-work';
 import { spentWords, whole } from '../shared/money';
 import { sum, tokensOf } from '../shared/spending';
 import { fill, type Language, type Texts } from '../shared/texts';
@@ -111,11 +112,12 @@ export function HistoryScreen({ office, texts, language, go, filter, onFilter }:
 function SpendingReport({ office, texts, language, filter, now }: Pick<HistoryProps, 'office' | 'texts' | 'language' | 'filter'> & { now: Date }) {
   const t = texts.spending;
   const [by, setBy] = useState<SpendingView>('day');
-  const rows = findSpending(office.tasks, filter, now, by, office.hiring);
+  const rows = findSpending(office.tasks, filter, now, by, [{ key: hiring, spent: office.hiring }, { key: planning, spent: office.planning }]);
   const all = sum(rows.map(({ spent }) => spent));
   const nameOf = (key: string): string => {
     if (by === 'day') return dayWords(new Date(`${key}T12:00`), now, texts, language);
     if (key === hiring) return texts.hr.title;
+    if (key === planning) return texts.teamWork.planning;
     return (by === 'worker' ? office.workers : office.projects).find(({ id }) => id === key)?.name ?? '';
   };
   return (

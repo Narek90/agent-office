@@ -81,7 +81,7 @@ describe('asking the HR agent', () => {
     const asked = ask();
     await vi.waitFor(() => { expect(service.requests).toHaveLength(1); });
     await new Promise((done) => { setTimeout(done, 150); });
-    office.cancelHr();
+    office.cancelAsking();
     expect(await asked).toEqual({ ok: false, problem: null });
     await vi.waitFor(() => { expect(service.closedEarly).toBe(1); });
     expect(office.view().hiring).toMatchObject([{ estimated: true }]);

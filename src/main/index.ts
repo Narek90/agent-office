@@ -119,7 +119,7 @@ function start(): void {
       home: app.getPath('home'), own: [data],
       system: ['SystemRoot', 'ProgramFiles', 'ProgramFiles(x86)', 'ProgramData'].flatMap((name) => process.env[name] ?? []),
     },
-    words: () => workerWords(texts[settings.language].worker),
+    words: () => workerWords(texts[settings.language]),
     onChange: () => { officeWindow.signal(officeChanged); },
     onNews: (kind, task) => {
       if (settings.notifications[kind] && !officeWindow.isWatched()) messages.show(task.id, fill(texts[settings.language].news[kind], { name: task.worker }), task.title);
@@ -152,7 +152,11 @@ function start(): void {
     getTask: (id) => openOffice.details(id),
     saveWorker: (draft) => openOffice.saveWorker(draft),
     askHr: (request) => openOffice.askHr(request),
-    cancelHr: () => { openOffice.cancelHr(); },
+    planTeam: (request) => openOffice.planTeam(request),
+    cancelAsking: () => { openOffice.cancelAsking(); },
+    startTeam: (draft) => openOffice.startTeam(draft),
+    resumeTeam: (id, skip) => openOffice.resumeTeam(id, skip),
+    stopTeam: (id) => openOffice.stopTeam(id),
     fireWorker: (id) => openOffice.fireWorker(id),
     returnWorker: (id) => openOffice.returnWorker(id),
     addProject: async () => {

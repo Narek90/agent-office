@@ -39,7 +39,7 @@ export function open(spendingLimits: SpendingLimits = { dayMoney: null, taskToke
   const data = join(root, 'данные');
   store = new Store(join(data, 'office.db'));
   office = new Office({
-    store, limit: 3, copiesFolder: join(data, 'copies'), words: () => workerWords(texts.ru.worker),
+    store, limit: 3, copiesFolder: join(data, 'copies'), words: () => workerWords(texts.ru),
     connections: new Connections({ file: join(root, 'connections.json'), vault: { available: () => Promise.resolve(true), encrypt: (x) => Promise.resolve(x), decrypt: (x) => Promise.resolve(x) } }),
     createEngine: (settings) => engine = new OpenCodeEngine({ ...settings, program, dataFolder: join(data, 'engine'), restartPolicy: new RestartPolicy([100, 100]) }),
     places: { home: homedir(), system: [], own: [data] },

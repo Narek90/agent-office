@@ -7,6 +7,7 @@ import { Icon } from './Icon';
 import { MoneyNote, spentToday } from './Money';
 import { Avatar, Heading, jobOf, ProblemLine, StateMark, StopButton, Sure, taskLine, timeOf, whoAndWhere, type ScreenProps } from './parts';
 import { QuestionCard } from './QuestionCard';
+import { TeamWorks } from './TeamScreen';
 import { useAction } from './useOffice';
 
 const recent = 5;
@@ -29,6 +30,7 @@ export function OfficeScreen({ office, texts, language, go, from }: ScreenProps)
     <>
       <Heading title={texts.nav.office} lead={fill(t.summary, { active: String(tasks.filter(isActive).length), queued: String(queued.length) })}>
         <button type="button" className="button" onClick={() => { go({ name: 'hire', workerId: null }); }}>{t.hire}</button>
+        {team.length > 1 && <button type="button" className="button" onClick={() => { go({ name: 'give-team' }); }}>{texts.teamWork.open}</button>}
         {team.length > 0 && <button type="button" className="main-button" onClick={() => { go({ name: 'give', workerId: null, projectId: null }); }}>{t.give}</button>}
       </Heading>
       <MoneyNote {...{ office, texts, language, go }} />
@@ -46,6 +48,7 @@ export function OfficeScreen({ office, texts, language, go, from }: ScreenProps)
           <div className="actions"><button type="button" className="main-button" onClick={() => { run(() => window.office.continueInterrupted()); }}>{t.interrupted.button}</button></div>
         </section>
       )}
+      <TeamWorks {...{ office, texts, language, go, from }} />
       {waiting.length > 0 && (
         <section className="column">
           <h2 className="column-title state-waiting"><Icon name="waiting" />{t.columns.waiting}</h2>
@@ -87,6 +90,7 @@ function TaskCard({ task, office, texts, language, go, stop }: ScreenProps & { t
   if (!place) return null;
   const line = taskLine(task, office, texts);
   const spent = sum(task.spent);
+  const partOf = office.teams.find(({ id }) => id === task.teamId);
   return (
     <article className="task-card">
       <p className="who"><Avatar worker={place.worker} workers={office.workers} /><b>{place.worker.name}</b>
@@ -94,6 +98,7 @@ function TaskCard({ task, office, texts, language, go, stop }: ScreenProps & { t
       <h3><button type="button" onClick={() => { go({ name: 'task', taskId: task.id }); }}>{task.title}</button></h3>
       {(task.state === 'stopped' || task.state === 'error' || task.state === 'starting') && <StateMark state={task.state} texts={texts} />}
       {line && <p className="task-line">{line}</p>}
+      {partOf && <p className="hint">{fill(texts.teamWork.partOf, { title: partOf.title })}</p>}
       {isActive(task) && limitState(task.portion, office.spendingLimits.taskTokens) === 'near' && <p className="warning-note">{texts.spending.taskNear}</p>}
       <p className="hint">{place.project.name}<br />{timeOf(task.endedAt ?? task.startedAt ?? task.createdAt, language)}{tokensOf(spent) > 0 && `, ${spentWords(spent, texts, language)}`}</p>
     </article>

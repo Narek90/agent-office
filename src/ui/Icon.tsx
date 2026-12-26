@@ -13,6 +13,8 @@ const paths = {
   error: 'M10 3.5 17.5 16h-15zM10 8v4m0 1.8v.2',
   close: 'm5 5 10 10M15 5 5 15',
   back: 'M16 10H4m5-5-5 5 5 5',
+  earlier: 'M16 10H4m5-5-5 5 5 5',
+  later: 'M16 10H4m5-5-5 5 5 5',
 } as const;
 export type IconName = keyof typeof paths;
 

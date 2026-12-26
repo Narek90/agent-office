@@ -3,6 +3,7 @@ import type { HrRequest, HrResult } from './hr';
 import type { Decision, FileChange, OfficeResult, OfficeView, TaskDetails, UndoResult, WorkerDraft } from './office';
 import type { Notifications, Theme } from './settings';
 import type { SpendingLimits } from './spending';
+import type { PlanRequest, PlanResult, TeamDraft } from './team-work';
 import type { Language } from './texts';
 import type { UpdateState } from './updates';
 
@@ -29,7 +30,15 @@ export interface OfficeApi {
   saveWorker(draft: WorkerDraft): Promise<OfficeResult>;
   /** Asks a model once for the best worker for a position. A new request takes the place of an older one. */
   askHr(request: HrRequest): Promise<HrResult>;
-  cancelHr(): Promise<void>;
+  /** Asks the lead's model how to split a task. Nothing starts from it. */
+  planTeam(request: PlanRequest): Promise<PlanResult>;
+  /** Stops the request of askHr or planTeam. */
+  cancelAsking(): Promise<void>;
+  /** Starts the plan that the person has approved. */
+  startTeam(draft: TeamDraft): Promise<OfficeResult>;
+  /** Goes on after a pause: with the failed parts again, or without them. */
+  resumeTeam(request: { id: string; skip: boolean }): Promise<OfficeResult>;
+  stopTeam(id: string): Promise<OfficeResult>;
   fireWorker(id: string): Promise<OfficeResult>;
   returnWorker(id: string): Promise<OfficeResult>;
   /** The person chooses the folder in a window of Windows, so the page cannot name one. Null when they changed their mind. */
@@ -87,7 +96,11 @@ export const channels = {
   getTask: 'office:get-task',
   saveWorker: 'office:save-worker',
   askHr: 'office:ask-hr',
-  cancelHr: 'office:cancel-hr',
+  planTeam: 'office:plan-team',
+  cancelAsking: 'office:cancel-asking',
+  startTeam: 'office:start-team',
+  resumeTeam: 'office:resume-team',
+  stopTeam: 'office:stop-team',
   fireWorker: 'office:fire-worker',
   returnWorker: 'office:return-worker',
   addProject: 'office:add-project',

@@ -1,4 +1,3 @@
-import { hiring } from './hr';
 import { dayOf, sum, tokensOf, type DaySpent, type Spent } from './spending';
 import { isEnded, type TaskState, type TaskView } from './office';
 
@@ -59,9 +58,9 @@ export type SpendingView = (typeof spendingViews)[number];
 
 /**
  * What the found tasks have used in this period. A task that went on for two days belongs to both of them,
- * so tasks that began earlier count too. The HR agent has no tasks, so it is seen only without filters. Days go from the newest one, others from the most expensive.
+ * so tasks that began earlier count too. The HR agent and the plans of teams have no tasks, so they are seen only without filters. Days go from the newest one, others from the most expensive.
  */
-export function findSpending(tasks: readonly TaskView[], filter: HistoryFilter, now: Date, by: SpendingView, hr: readonly DaySpent[] = []): { key: string; spent: Spent }[] {
+export function findSpending(tasks: readonly TaskView[], filter: HistoryFilter, now: Date, by: SpendingView, others: readonly { key: string; spent: readonly DaySpent[] }[] = []): { key: string; spent: Spent }[] {
   const since = beginOf(filter.period, now);
   const first = since && dayOf(since);
   const groups = new Map<string, Spent[]>();
@@ -75,7 +74,7 @@ export function findSpending(tasks: readonly TaskView[], filter: HistoryFilter, 
     }
   };
   for (const task of findTasks([...tasks, ...queued], { ...filter, period: 'all' }, now)) add(task.spent, by === 'worker' ? task.workerId : task.projectId);
-  if (JSON.stringify({ ...filter, period: 'all' }) === JSON.stringify(everything)) add(hr, hiring);
+  if (JSON.stringify({ ...filter, period: 'all' }) === JSON.stringify(everything)) for (const { key, spent } of others) add(spent, key);
   return [...groups].map(([key, parts]) => ({ key, spent: sum(parts) }))
     .sort((a, b) => (by === 'day' ? b.key.localeCompare(a.key) : b.spent.cost - a.spent.cost || tokensOf(b.spent) - tokensOf(a.spent)));
 }

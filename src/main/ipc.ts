@@ -6,6 +6,7 @@ import type { HrRequest, HrResult } from '../shared/hr';
 import { decisions, isLimit, modes, roles, type Decision, type FileChange, type Mode, type OfficeResult, type OfficeView, type Role, type TaskDetails, type UndoResult, type WorkerDraft } from '../shared/office';
 import { isTheme, newsKinds, readNotifications, type Notifications, type Theme } from '../shared/settings';
 import { isDayMoney, isTaskTokens, type SpendingLimits } from '../shared/spending';
+import { mostParts, type PlanRequest, type PlanResult, type TeamDraft } from '../shared/team-work';
 import { isLanguage, type Language } from '../shared/texts';
 import type { UpdateState } from '../shared/updates';
 
@@ -22,7 +23,11 @@ export interface IpcHandlers {
   getTask(id: string): TaskDetails | null;
   saveWorker(draft: WorkerDraft): OfficeResult;
   askHr(request: HrRequest): Promise<HrResult>;
-  cancelHr(): void;
+  planTeam(request: PlanRequest): Promise<PlanResult>;
+  cancelAsking(): void;
+  startTeam(draft: TeamDraft): OfficeResult;
+  resumeTeam(id: string, skip: boolean): OfficeResult;
+  stopTeam(id: string): OfficeResult;
   fireWorker(id: string): OfficeResult;
   returnWorker(id: string): OfficeResult;
   addProject(): Promise<OfficeResult | null>;
@@ -83,7 +88,25 @@ export function registerIpc(handlers: IpcHandlers): void {
     const { position, connectionId, modelId } = fields(request);
     return handlers.askHr({ position: text(position), connectionId: text(connectionId), modelId: text(modelId) });
   });
-  handle(channels.cancelHr, () => { handlers.cancelHr(); });
+  handle(channels.planTeam, (request) => {
+    const { projectId, leadId, workerIds, text: task } = fields(request);
+    if (!Array.isArray(workerIds) || workerIds.length > 100) throw new Error('Wrong request');
+    return handlers.planTeam({ projectId: text(projectId), leadId: text(leadId), workerIds: workerIds.map((id) => text(id)), text: text(task, long) });
+  });
+  handle(channels.cancelAsking, () => { handlers.cancelAsking(); });
+  handle(channels.startTeam, (request) => {
+    const { projectId, leadId, text: task, parts, limit } = fields(request);
+    if (!Array.isArray(parts) || parts.length > mostParts || !(limit === null || isDayMoney(limit))) throw new Error('Wrong request');
+    return handlers.startTeam({
+      projectId: text(projectId), leadId: text(leadId), text: text(task, long), limit,
+      parts: parts.map(fields).map((part) => ({ workerId: text(part['workerId']), title: text(part['title']), text: text(part['text']), together: part['together'] === true })),
+    });
+  });
+  handle(channels.resumeTeam, (request) => {
+    const { id, skip } = fields(request);
+    return handlers.resumeTeam(text(id), skip === true);
+  });
+  handle(channels.stopTeam, (id) => handlers.stopTeam(text(id)));
   handle(channels.fireWorker, (id) => handlers.fireWorker(text(id)));
   handle(channels.returnWorker, (id) => handlers.returnWorker(text(id)));
   handle(channels.addProject, () => handlers.addProject());

@@ -24,6 +24,7 @@ export function TaskScreen({ office, texts, language, go, from, taskId }: Screen
 
   if (!task || !place) return <><BackLink texts={texts} go={go} from={from} /><Heading title={t.unknown} /></>;
   const { worker, project } = place;
+  const partOf = office.teams.find(({ id }) => id === task.teamId);
   const ended = isEnded(task);
   const line = task.reason ? '' : taskLine(task, office, texts);
   const reason = task.reason && reasonWords(task.reason, texts);
@@ -44,6 +45,7 @@ export function TaskScreen({ office, texts, language, go, from, taskId }: Screen
         {task.startedAt && <span>{fill(t.started, { time: timeOf(task.startedAt, language) })}</span>}
         {task.endedAt && ended && <span>{fill(t.ended, { time: timeOf(task.endedAt, language) })}</span>}
       </div>
+      {partOf && <p>{fill(texts.teamWork.partOf, { title: partOf.title })}. <button type="button" className="link" onClick={() => { go({ name: 'team', teamId: partOf.id }); }}>{texts.teamWork.openWork}</button></p>}
       {line && <p className="lead" role="status">{line}</p>}
       <ProblemLine problem={problem} texts={texts} />
       {reason && (

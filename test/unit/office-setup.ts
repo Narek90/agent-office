@@ -26,7 +26,7 @@ export let office: Office;
 /** What the person would be told while they are away. */
 export let news: string[][];
 
-const words = workerWords(texts.ru.worker);
+const words = workerWords(texts.ru);
 /** Models without a price here have an unknown one. */
 export const prices: Record<string, Price> = {
   paid: { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 }, local: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },

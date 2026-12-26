@@ -4,6 +4,7 @@ import { everything } from '../shared/history';
 import type { OfficeView } from '../shared/office';
 import { fill, type Texts } from '../shared/texts';
 import { GiveTask } from './GiveTask';
+import { GiveTeam } from './GiveTeam';
 import { UpdateCard } from './About';
 import { HireForm } from './HireForm';
 import { HistoryScreen } from './HistoryScreen';
@@ -15,6 +16,7 @@ import { sections, type Page, type ScreenProps, type Section } from './parts';
 import { ProjectsScreen } from './ProjectsScreen';
 import { SettingsScreen, type Look } from './SettingsScreen';
 import { TaskScreen } from './TaskScreen';
+import { TeamScreen } from './TeamScreen';
 import { useUpdate } from './useOffice';
 
 interface HomeProps {
@@ -74,6 +76,8 @@ export function Home({ connections, onConnections, office, texts, look, onLook, 
         {page.name === 'history' && <HistoryScreen {...props} filter={filter} onFilter={setFilter} />}
         {page.name === 'hire' && <HireForm {...props} connections={connections} worker={office.workers.find(({ id }) => id === page.workerId) ?? null} />}
         {page.name === 'give' && <GiveTask {...props} workerId={page.workerId} projectId={page.projectId} />}
+        {page.name === 'give-team' && <GiveTeam {...props} connections={connections} />}
+        {page.name === 'team' && <TeamScreen {...props} teamId={page.teamId} />}
         {page.name === 'task' && <TaskScreen {...props} taskId={page.taskId} />}
         {page.name === 'settings' && <SettingsScreen {...{ connections, onConnections, office, texts, look, onLook, update, version }} />}
       </main>

@@ -1,5 +1,6 @@
 import type { Problem } from './connections';
 import type { DaySpent, SpendingLimits } from './spending';
+import type { TeamWork } from './team-work';
 
 export const roles = ['programmer', 'reviewer', 'tester', 'writer', 'researcher', 'custom'] as const;
 export type Role = (typeof roles)[number];
@@ -36,7 +37,7 @@ export type TaskState = 'queued' | 'starting' | 'working' | 'waiting' | 'done' |
 
 /** Why a task stopped or failed; problems of the model service have the same words as in connections. */
 export type Reason = Problem
-  | 'day-limit' | 'task-limit' | 'by-you' | 'fired' | 'project-removed' | 'app-closed' | 'engine-crashed'
+  | 'day-limit' | 'task-limit' | 'team-limit' | 'by-you' | 'fired' | 'project-removed' | 'app-closed' | 'engine-crashed'
   | 'engine-failed' | 'no-model' | 'folder-missing' | 'folder-unsafe' | 'model-error';
 
 export interface Task {
@@ -51,6 +52,8 @@ export interface Task {
   createdAt: string;
   startedAt: string | null;
   endedAt: string | null;
+  /** The work of a team that this task is a part of. */
+  teamId?: string;
 }
 
 export type QuestionKind = 'edit' | 'command' | 'site' | 'secret' | 'search' | 'outside' | 'other';
@@ -126,12 +129,16 @@ export interface OfficeView {
   spendingLimits: SpendingLimits;
   /** What the HR agent has used, day by day. */
   hiring: DaySpent[];
+  /** The same for the plans of teams. */
+  planning: DaySpent[];
+  /** New ones first. */
+  teams: TeamWork[];
 }
 
 export interface TaskDetails { task: TaskView; entries: Entry[] }
 
 export type OfficeProblem = 'not-saved' | 'day-limit' | 'worker-name' | 'worker-model' | 'worker-fired' | 'task-text' | 'task-folder' | 'project-removed'
-  | 'undo-running' | 'undo-busy' | 'undo-failed' | 'folder-already' | 'folder-missing' | 'folder-unsafe' | 'folder-disk' | 'folder-home' | 'folder-system' | 'unexpected';
+  | 'undo-running' | 'undo-busy' | 'undo-failed' | 'team-limit' | 'team-workers' | 'team-part' | 'folder-already' | 'folder-missing' | 'folder-unsafe' | 'folder-disk' | 'folder-home' | 'folder-system' | 'unexpected';
 
 export type OfficeResult = { ok: true; id: string } | { ok: false; problem: OfficeProblem };
 

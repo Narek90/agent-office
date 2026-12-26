@@ -26,7 +26,7 @@ export function HrAgent({ suggestions, known, connections, texts, language, onRe
   const [proposal, setProposal] = useState<HrProposal | null>(null);
   const working = useRef(false);
   // Nobody waits for the answer after the screen is closed, so nobody has to pay for the rest of it.
-  useEffect(() => () => { if (working.current) void window.office.cancelHr(); }, []);
+  useEffect(() => () => { if (working.current) void window.office.cancelAsking(); }, []);
 
   const ask = (): void => {
     if (working.current) return;
@@ -64,7 +64,7 @@ export function HrAgent({ suggestions, known, connections, texts, language, onRe
       <p className="hint">{t.price}</p>
       <div className="actions">
         <button type="button" className="button" aria-disabled={busy} onClick={ask}>{proposal ? t.again : t.submit}</button>
-        {busy && <button type="button" className="link" onClick={() => { void window.office.cancelHr(); }}>{t.cancel}</button>}
+        {busy && <button type="button" className="link" onClick={() => { void window.office.cancelAsking(); }}>{t.cancel}</button>}
       </div>
       <p role="status" className={busy || proposal ? undefined : 'empty-status'}>{busy ? t.busy : proposal && <b>{fill(t.ready, { position: proposal.position })}</b>}</p>
       {problem && <p className="error" role="alert">{problemWords(problem, texts)}</p>}
@@ -85,7 +85,7 @@ function Pairs({ items }: { items: HrProposal['stack'] }) {
   return <ul className="hr-list">{items.map(({ name, text }, index) => <li key={index}><b>{name}</b><small>{text}</small></li>)}</ul>;
 }
 
-function problemWords(problem: HrProblem, texts: Texts): string {
+export function problemWords(problem: HrProblem, texts: Texts): string {
   if (problem === 'position') return texts.hr.needPosition;
   if (problem === 'no-answer') return texts.hr.noAnswer;
   if (Object.hasOwn(texts.officeProblems, problem) && !(problems as readonly string[]).includes(problem)) return texts.officeProblems[problem as OfficeProblem];

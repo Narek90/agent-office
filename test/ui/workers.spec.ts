@@ -122,7 +122,7 @@ test('from the first start to firing: three steps, a task in two folders, questi
   await page.getByRole('button', { name: 'Сохранить' }).click();
   await expect(page.getByRole('heading', { name: 'Вера' })).toBeVisible();
 
-  await page.getByRole('listitem', { name: 'Вера' }).getByRole('button', { name: 'Дать задачу' }).click();
+  await page.getByRole('listitem', { name: 'Вера' }).getByRole('button', { name: 'Дать задачу', exact: true }).click();
   await page.getByRole('button', { name: 'Поставить задачу' }).click();
   await expect(page.getByRole('alert')).toContainText('Напишите, что нужно сделать');
   await page.getByLabel('Что сделать').fill('Обнови приветствие');
@@ -195,7 +195,7 @@ test('closing the program in the middle loses nothing, and leaves no engine behi
   await chooseFolder(first.app, folder);
   await nav(first.page, 'Проекты').click();
   await first.page.getByRole('button', { name: 'Добавить папку' }).click();
-  await first.page.getByRole('button', { name: 'Дать задачу' }).click();
+  await first.page.getByRole('button', { name: 'Дать задачу', exact: true }).click();
   await first.page.getByLabel('Что сделать').fill('Долгая работа');
   await first.page.getByRole('button', { name: 'Поставить задачу' }).click();
   await expect(first.page.getByRole('article', { name: 'Изменить файлы?' })).toBeVisible({ timeout: 60_000 });
@@ -233,7 +233,7 @@ test('messages of Windows come only when nobody looks, and a click opens the tas
   const visible = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.isVisible());
   const give = async (text: string): Promise<void> => {
     await nav(page, 'Офис').click();
-    await page.getByRole('button', { name: 'Дать задачу' }).first().click();
+    await page.getByRole('button', { name: 'Дать задачу', exact: true }).first().click();
     await page.getByLabel('Что сделать').fill(text);
     if (text === 'Проверь') await page.getByRole('button', { name: 'Добавить папку' }).click();
     await expect(page.getByRole('checkbox')).toBeChecked();
@@ -271,7 +271,7 @@ test('news on the screen do not touch typed words, the place of the cursor and t
   await connect(page);
   await page.getByRole('button', { name: 'Нанять', exact: true }).click();
   await chooseFolder(app, folder);
-  await page.getByRole('button', { name: 'Дать задачу' }).first().click();
+  await page.getByRole('button', { name: 'Дать задачу', exact: true }).first().click();
   await page.getByRole('button', { name: 'Добавить папку' }).click();
   await expect(page.getByRole('checkbox')).toBeChecked();
   await page.getByLabel('Что сделать').fill('Долгая');
@@ -281,7 +281,7 @@ test('news on the screen do not touch typed words, the place of the cursor and t
   await expect(page.getByRole('listitem', { name: 'Вера' })).toContainText('Долгая');
 
   await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0]?.setSize(820, 600); });
-  await page.getByRole('button', { name: 'Дать задачу' }).first().click();
+  await page.getByRole('button', { name: 'Дать задачу', exact: true }).first().click();
   const field = page.getByLabel('Что сделать');
   await field.pressSequentially('Недописанная задача');
   for (let step = 0; step < 5; step++) await page.keyboard.press('ArrowLeft');
@@ -295,7 +295,7 @@ test('news on the screen do not touch typed words, the place of the cursor and t
   expect(await place()).toEqual(before);
   await expect(field).toHaveValue('Недописанная задача');
   await nav(page, 'Проекты').click();
-  await page.getByRole('button', { name: 'Дать задачу' }).click();
+  await page.getByRole('button', { name: 'Дать задачу', exact: true }).click();
   await expect(field).toHaveValue('Недописанная задача');
 });
 
@@ -317,7 +317,7 @@ test('edits without questions, a dangerous command in its own window, and undoin
   await chooseFolder(app, folder);
   await nav(page, 'Проекты').click();
   await page.getByRole('button', { name: 'Добавить папку' }).click();
-  await page.getByRole('button', { name: 'Дать задачу' }).click();
+  await page.getByRole('button', { name: 'Дать задачу', exact: true }).click();
   await page.getByLabel('Что сделать').fill('Обнови сайт');
   await page.getByRole('button', { name: 'Поставить задачу' }).click();
 
@@ -419,6 +419,88 @@ test('the HR agent studies a position and fills in the form, and the person hire
   await expect(page.getByRole('listitem', { name: 'Вера' })).toContainText('Бухгалтер');
 });
 
+test('a team gets one task: a plan that the person changes, the parts one after another, a failure and the check of the leader', async ({ open, fake, work, data }, info) => {
+  seed(data);
+  const folder = newFolder(work, 'Игра');
+  writeFileSync(join(folder, 'идея.md'), 'Змейка');
+  const plan = { parts: [
+    { worker: 1, title: 'Правила', text: 'Опиши правила в rules.md', together: false }, { worker: 1, title: 'Лишнее', text: 'Это не нужно', together: false },
+    { worker: 1, title: 'Код', text: 'Напиши игру по правилам', together: false },
+  ] };
+  let broken = true;
+  fake.model.choose = ({ body }): FakeStep => {
+    const talk = JSON.stringify(body['messages']);
+    if (JSON.stringify(body['system']).includes('You lead a team')) return { text: JSON.stringify(plan) };
+    if (talk.includes('Твоя часть: Правила')) return talk.includes('tool_result') ? { text: 'Правила лежат в rules.md.' } : { tool: 'write', input: { filePath: join(folder, 'rules.md'), content: 'Не врезаться.' } };
+    if (talk.includes('Твоя часть: Код')) return broken ? { status: 401, message: 'invalid x-api-key' } : { text: 'Игра готова.' };
+    return { text: 'Проверено: <b>игра</b> работает по правилам.' };
+  };
+  const { app, page } = await open();
+  const shot = photographer(app, page, info);
+  await connect(page);
+  await page.getByRole('button', { name: 'Нанять', exact: true }).click();
+  // One worker is not a team.
+  await expect(page.getByRole('button', { name: 'Дать задачу команде' })).toBeHidden();
+  await page.getByRole('button', { name: 'Нанять работника' }).click();
+  await page.getByRole('radio', { name: 'Своя роль' }).check();
+  await page.getByLabel('Должность').fill('Тимлид');
+  await page.getByRole('button', { name: 'Нанять', exact: true }).click();
+  await page.getByRole('button', { name: 'Дать задачу команде' }).click();
+
+  await expect(page.getByLabel('Кто руководит')).toHaveValue(/.+/);
+  await expect(page.getByLabel('Кто руководит').locator('option:checked')).toHaveText('Глеб, Тимлид');
+  await page.getByRole('button', { name: 'Составить план' }).click();
+  await expect(page.getByRole('alert')).toHaveText('Выберите хотя бы одну папку.');
+  await chooseFolder(app, folder);
+  await page.getByRole('button', { name: 'Добавить папку' }).click();
+  await expect(page.getByRole('radio', { name: 'Игра' })).toBeChecked();
+  await expect(page.getByRole('alert')).toBeHidden();
+  await page.getByLabel('Что должна сделать команда').fill('Сделайте игру «Змейка»');
+  await shot('team-task');
+  await page.getByRole('button', { name: 'Составить план' }).click();
+  const parts = page.getByRole('listitem', { name: /^Часть/ });
+  await expect(parts).toHaveCount(3);
+  expect(JSON.stringify(fake.model.requests[0]?.body)).toContain('идея.md');
+
+  // Nothing has started, and the plan is still here after a look at another screen.
+  await page.getByRole('button', { name: 'Убрать часть 2' }).click();
+  await nav(page, 'Офис').click();
+  await expect(page.getByText('Дайте первую задачу')).toBeVisible();
+  await page.getByRole('button', { name: 'Дать задачу команде' }).click();
+  await expect(parts).toHaveCount(2);
+  await expect(parts.nth(1).getByLabel('Название')).toHaveValue('Код');
+  await shot('team-plan');
+  await page.getByLabel('Лимит на всю задачу').fill('много');
+  await page.getByRole('button', { name: 'Начать' }).click();
+  await expect(page.getByRole('alert')).toContainText('Напишите сумму');
+  expect(existsSync(join(folder, 'rules.md'))).toBe(false);
+  await page.getByLabel('Лимит на всю задачу').fill('2,50');
+  await page.getByRole('button', { name: 'Начать' }).click();
+
+  await expect(page.getByText('Команда остановилась и ждёт вас')).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText('Код: Ключ не принят')).toBeVisible();
+  expect(readFileSync(join(folder, 'rules.md'), 'utf8')).toBe('Не врезаться.');
+  await expect(page.getByText('Лимит: 2,50')).toBeVisible();
+  await shot('team-paused');
+  broken = false;
+  await page.getByRole('button', { name: 'Продолжить' }).click();
+  await expect(page.getByText('Проверено: <b>игра</b> работает по правилам.')).toBeVisible({ timeout: 60_000 });
+  const code = fake.model.requests.map(({ body }) => JSON.stringify(body['messages'])).find((talk) => talk.includes('Твоя часть: Код'));
+  expect(code).toContain('Правила лежат в rules.md.');
+  expect(code).not.toContain('Это не нужно');
+  await shot('team-done');
+  await nav(page, 'Офис').click();
+  await expect(page.getByText('Готово 3 из 3')).toBeVisible();
+  await shot('team-office');
+  await page.getByRole('button', { name: 'Код', exact: true }).click();
+  await page.getByRole('button', { name: 'Посмотреть всю работу' }).click();
+  await expect(page.getByRole('heading', { name: 'Сделайте игру «Змейка»' })).toBeVisible();
+  await nav(page, 'История').click();
+  await page.locator('summary').click();
+  await page.getByRole('button', { name: 'По работникам' }).click();
+  await expect(page.getByText('Планы для команды')).toBeVisible();
+});
+
 test('all screens fit in both sizes and themes', async ({ open, fake, work, data }, info) => {
   seed(data);
   const folder = newFolder(work, 'Очень длинное название проекта для проверки ширины карточки');
@@ -444,7 +526,7 @@ test('all screens fit in both sizes and themes', async ({ open, fake, work, data
 
   for (const text of ['Команда: собери сайт', 'Вторая задача в той же папке', 'Просмотр']) {
     await nav(page, 'Офис').click();
-    await page.getByRole('listitem', { name: text === 'Просмотр' ? 'Глеб' : 'Вера' }).getByRole('button', { name: 'Дать задачу' }).click();
+    await page.getByRole('listitem', { name: text === 'Просмотр' ? 'Глеб' : 'Вера' }).getByRole('button', { name: 'Дать задачу', exact: true }).click();
     await page.getByLabel('Что сделать').fill(text);
     if (text === 'Просмотр') await shot('give');
     await page.getByRole('button', { name: 'Поставить задачу' }).click();
@@ -531,7 +613,7 @@ test('money: a warning, a stop at the limit, raising it, and where it was spent'
 
   const give = async (text: string): Promise<void> => {
     await nav(page, 'Офис').click();
-    await page.getByRole('button', { name: 'Дать задачу' }).first().click();
+    await page.getByRole('button', { name: 'Дать задачу', exact: true }).first().click();
     await page.getByLabel('Что сделать').fill(text);
     await page.getByRole('button', { name: 'Поставить задачу' }).click();
   };

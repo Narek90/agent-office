@@ -377,3 +377,15 @@ details > * + * { margin-top: 12px; }
 .hr-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px 24px; margin: 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
 .hr-list small { display: block; font-size: 14px; line-height: 20px; color: var(--text-muted); }
 details > .hr-list { margin-top: 14px; }
+
+/* The work of a team */
+.plan { display: grid; gap: 16px; margin: 0; padding: 0; list-style: none; }
+.plan .card-head { justify-content: space-between; align-items: center; }
+.plan .card-head .actions { gap: 4px; }
+.plan .icon-button { margin: 0; width: 40px; height: 40px; }
+.icon-earlier { transform: rotate(90deg); }
+.icon-later { transform: rotate(-90deg); }
+.how { display: grid; gap: 10px; margin: 0; padding-left: 22px; }
+.goal { max-height: 240px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.rows.rows li > span.state { flex: none; display: flex; }
+.team-steps { margin: 0; padding: 0; list-style: none; }

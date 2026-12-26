@@ -53,7 +53,7 @@ describe('history', () => {
     expect(rows('day', { state: 'error' })).toEqual([]);
     // The HR agent has no tasks: a filter by a worker or by words must not show its money.
     const hr = [spent('24', 0.5), spent('10', 0.1)];
-    const withHr = (by: SpendingView, filter: Partial<HistoryFilter> = {}) => findSpending(tasks, { ...everything, ...filter }, now, by, hr).map(({ key, spent: { cost } }) => [key, cost]);
+    const withHr = (by: SpendingView, filter: Partial<HistoryFilter> = {}) => findSpending(tasks, { ...everything, ...filter }, now, by, [{ key: 'hiring', spent: hr }]).map(({ key, spent: { cost } }) => [key, cost]);
     expect(withHr('day', { period: 'two-days' })).toEqual([['2026-12-25', 0.2], ['2026-12-24', 0.8]]);
     expect(withHr('worker')).toEqual([['w1', 1.3], ['hiring', 0.6], ['w2', 0.2]]);
     expect(withHr('worker', { workerId: 'w2' })).toEqual([['w2', 0.2]]);

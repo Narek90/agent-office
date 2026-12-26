@@ -9,7 +9,7 @@ import type { ScreenProps } from './parts';
 /** Without a condition it is everything, also what the HR agent has used. */
 export const spentToday = (office: OfficeView, matches?: (task: OfficeView['tasks'][number]) => boolean): Spent => {
   const today = dayOf(new Date());
-  const parts = matches ? office.tasks.filter(matches).map(({ spent }) => spent) : [office.hiring, ...office.tasks.map(({ spent }) => spent)];
+  const parts = matches ? office.tasks.filter(matches).map(({ spent }) => spent) : [office.hiring, office.planning, ...office.tasks.map(({ spent }) => spent)];
   return sum(parts.map((spent) => onDay(spent, today)));
 };
 
