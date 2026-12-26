@@ -435,9 +435,97 @@ test('all screens fit in both sizes and themes', async ({ open, fake, work, data
   await page.getByRole('main').getByRole('button', { name: 'История' }).click();
   await expect(page.getByText('Найдено задач: 1')).toBeVisible();
   await nav(page, 'Настройки').click();
-  await page.getByLabel('Сколько задач идёт одновременно').selectOption('5');
+  await page.getByLabel('Задач одновременно').selectOption('5');
   await shot('settings');
   await page.getByRole('radio', { name: 'English' }).check();
   await nav(page, 'Office').click();
   await shot('office-en');
+});
+
+test('money: a warning, a stop at the limit, raising it, and where it was spent', async ({ open, fake, work, data }, info) => {
+  seed(data);
+  const folder = newFolder(work, 'Сайт');
+  // The regular model costs 2 $ and 10 $: each answer here is 0,42 $.
+  fake.model.usage = { input: 60_000, output: 30_000, cacheRead: 0, cacheWrite: 0 };
+  fake.model.choose = ({ body }): FakeStep => {
+    const talk = JSON.stringify(body['messages']);
+    return talk.includes('Ходи по кругу') && !talk.includes('Хватит') ? { tool: 'glob', input: { pattern: '*.txt' } } : { text: 'Готово.' };
+  };
+  const { app, page } = await open();
+  const shot = photographer(app, page, info);
+  const today = page.getByRole('region', { name: 'Сегодня' });
+  await connect(page);
+  await page.getByRole('button', { name: 'Нанять', exact: true }).click();
+  await expect(today).toContainText('0,00');
+  await expect(today).toContainText('Осталось 3,00');
+
+  await today.getByRole('button', { name: 'Изменить лимит' }).click();
+  const money = page.getByLabel('Лимит на день');
+  await expect(money).toHaveValue('3,00');
+  await money.fill('три рубля');
+  await money.press('Enter');
+  await expect(page.getByText('Напишите сумму')).toBeVisible();
+  await money.fill('1');
+  await money.press('Enter');
+  await expect(money).toHaveValue('1,00');
+  await expect(today).toContainText('из 1,00');
+  await expect(page.getByRole('button', { name: 'Открыть страницу лимитов Anthropic' })).toBeVisible();
+
+  const give = async (text: string): Promise<void> => {
+    await nav(page, 'Офис').click();
+    await page.getByRole('button', { name: 'Дать задачу' }).first().click();
+    await page.getByLabel('Что сделать').fill(text);
+    await page.getByRole('button', { name: 'Поставить задачу' }).click();
+  };
+  await chooseFolder(app, folder);
+  await nav(page, 'Проекты').click();
+  await page.getByRole('button', { name: 'Добавить папку' }).click();
+  await expect(page.getByRole('article')).toHaveCount(1);
+  await give('Первая');
+  await expect(page.locator('.task-card')).toContainText('0,42', { timeout: 60_000 });
+  await expect(today).toContainText('Осталось 0,58');
+  await give('Вторая');
+  await expect(page.getByText('Потрачено больше 80% лимита на день')).toBeVisible({ timeout: 20_000 });
+  await shot('money-near');
+  const shown = () => app.evaluate(() => (globalThis as unknown as { shown: { title: string }[] }).shown.map(({ title }) => title));
+  // The person is busy in another program.
+  await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0]?.hide(); BrowserWindow.getAllWindows()[0]?.showInactive(); });
+  await give('Ходи по кругу');
+  await expect(page.getByText('Лимит на день исчерпан').first()).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('.task-card').filter({ hasText: 'Ходи по кругу' })).toContainText('Остановлена');
+  await expect.poll(shown).toContain('Лимит на день исчерпан');
+  // 0,84 before it, and only one more answer.
+  await expect(today).toContainText('1,26');
+  await shot('money-reached');
+  await give('Ещё одна');
+  await expect(page.getByRole('alert')).toContainText('Лимит на день исчерпан');
+
+  await nav(page, 'Настройки').click();
+  await money.fill('');
+  await money.press('Tab');
+  await expect(today).toContainText('Лимита на день нет');
+  await page.getByLabel('Предел на одну задачу').fill('100 000');
+  await page.getByLabel('Предел на одну задачу').press('Enter');
+  await expect(page.getByLabel('Предел на одну задачу')).toHaveValue(/^100\s000$/);
+  await shot('money-settings');
+  await nav(page, 'Офис').click();
+  await page.locator('.task-card').getByRole('button', { name: 'Ходи по кругу' }).click();
+  await page.getByRole('button', { name: 'Продолжить', exact: true }).click();
+  // Two more answers of 90 thousand tokens: the second goes over the limit, the third is not asked for.
+  await expect(page.getByText('Задача достигла предела токенов')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('region', { name: 'Расход' })).toContainText('180% предела');
+  await page.getByText('Токенов: 270').click();
+  await shot('money-task');
+  await page.getByLabel('Продолжить разговор').fill('Хватит');
+  await page.getByRole('button', { name: 'Отправить' }).click();
+  await expect(page.getByText('Готово.')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('region', { name: 'Расход' })).toContainText('Предел близко');
+
+  await nav(page, 'Проекты').click();
+  await expect(page.getByRole('article')).toContainText('Расход: 2,52');
+  await nav(page, 'История').click();
+  await page.getByText('Расход за это время: 2,52').click();
+  await page.getByRole('button', { name: 'По работникам' }).click();
+  await expect(page.getByRole('row', { name: /^Вера/ }).first()).toContainText('2,52');
+  await shot('money-history');
 });

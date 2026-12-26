@@ -9,6 +9,7 @@ import { Store } from '../core/store';
 import { OpenCodeEngine } from '../engines/opencode';
 import { officeChanged, openTask } from '../shared/api';
 import { pages, type ConnectionResult } from '../shared/connections';
+import { dollars } from '../shared/money';
 import { fill, languageForLocale, texts } from '../shared/texts';
 import { registerIpc } from './ipc';
 import { keyVault } from './key-vault';
@@ -28,6 +29,9 @@ app.setAppUserModelId(app.isPackaged ? 'com.narek90.agent-office' : 'com.narek90
 app.setToastActivatorCLSID(app.isPackaged ? '{bf6be935-91b2-406c-ae57-544aef597436}' : '{0464ef38-8d8b-4c7d-b0d1-8e688c0f839b}');
 registerUiScheme();
 hardenWebContents();
+
+/** The place of the message about money among those about tasks. */
+const moneyMessage = 'money';
 
 let window: OfficeWindow | undefined;
 let tray: OfficeTray | undefined;
@@ -86,14 +90,14 @@ function start(): void {
   tray = officeTray;
   const messages = createNotifications((taskId) => {
     officeWindow.show();
-    officeWindow.signal(openTask, taskId);
+    if (taskId !== moneyMessage) officeWindow.signal(openTask, taskId);
   });
   notifications = messages;
   officeWindow.onWatched(() => { messages.clear(); });
 
   const engineFolder = join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'engine');
   const openOffice = new Office({
-    store: new Store(join(data, 'office.db')), connections, limit: settings.limit, copiesFolder: join(data, 'copies'),
+    store: new Store(join(data, 'office.db')), connections, limit: settings.limit, spendingLimits: { dayMoney: settings.dayMoney, taskTokens: settings.taskTokens }, copiesFolder: join(data, 'copies'),
     createEngine: (engine) => new OpenCodeEngine({ ...engine, program: join(engineFolder, 'opencode.exe'), dataFolder: join(data, 'engine') }),
     places: {
       home: app.getPath('home'), own: [data],
@@ -103,6 +107,11 @@ function start(): void {
     onChange: () => { officeWindow.signal(officeChanged); },
     onNews: (kind, task) => {
       if (settings.notifications[kind] && !officeWindow.isWatched()) messages.show(task.id, fill(texts[settings.language].news[kind], { name: task.worker }), task.title);
+    },
+    onMoney: (state, spent, limit) => {
+      if (!settings.notifications.limit || officeWindow.isWatched()) return;
+      const { language } = settings;
+      messages.show(moneyMessage, texts[language].moneyNews[state], fill(texts[language].spending.of, { spent: dollars(spent, language), limit: dollars(limit, language) }));
     },
   });
   office = openOffice;
@@ -139,6 +148,10 @@ function start(): void {
     setLimit: (limit) => {
       change({ limit });
       openOffice.setLimit(limit);
+    },
+    setSpendingLimits: (limits) => {
+      change(limits);
+      openOffice.setSpendingLimits(limits);
     },
     setTheme: (theme) => {
       change({ theme });

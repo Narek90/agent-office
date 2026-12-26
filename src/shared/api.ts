@@ -1,6 +1,7 @@
 import type { ConnectionResult, ConnectionView, NewConnection, PageName } from './connections';
 import type { Decision, FileChange, OfficeResult, OfficeView, TaskDetails, UndoResult, WorkerDraft } from './office';
 import type { Notifications, Theme } from './settings';
+import type { SpendingLimits } from './spending';
 import type { Language } from './texts';
 
 export interface AppInfo {
@@ -39,6 +40,7 @@ export interface OfficeApi {
   /** With a path it is one file, even when somebody else has changed it later. */
   undoEdits(request: { taskId: string; path: string | null }): Promise<UndoResult>;
   setLimit(limit: number): Promise<void>;
+  setSpendingLimits(limits: SpendingLimits): Promise<void>;
   setTheme(theme: Theme): Promise<void>;
   setNotifications(notifications: Notifications): Promise<void>;
 }
@@ -78,6 +80,7 @@ export const channels = {
   getChanges: 'office:get-changes',
   undoEdits: 'office:undo-edits',
   setLimit: 'office:set-limit',
+  setSpendingLimits: 'office:set-spending-limits',
   setTheme: 'app:set-theme',
   setNotifications: 'app:set-notifications',
 } as const satisfies Record<keyof OfficeApi, string>;

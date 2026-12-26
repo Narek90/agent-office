@@ -1,7 +1,7 @@
 import type { Price } from '../../shared/connections';
 
 /** Source: https://platform.claude.com/docs/en/about-claude/pricing (cache writes for 5 minutes). */
-export const pricesCheckedOn = '2026-12-24';
+export const pricesCheckedOn = '2026-12-26';
 
 const rates = (input: number, output: number, cacheRead: number, cacheWrite: number): Price => ({ input, output, cacheRead, cacheWrite });
 

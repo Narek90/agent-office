@@ -30,6 +30,7 @@ const api: OfficeBridge = {
   getChanges: call('getChanges'),
   undoEdits: call('undoEdits'),
   setLimit: call('setLimit'),
+  setSpendingLimits: call('setSpendingLimits'),
   setTheme: call('setTheme'),
   setNotifications: call('setNotifications'),
   onOfficeChange: (handler) => {

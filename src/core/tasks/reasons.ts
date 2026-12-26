@@ -11,7 +11,7 @@ export class TaskError extends Error {
 
 /** Turns an error of the model service into something the person can act on. */
 export function modelReason({ statusCode, message }: Pick<Extract<EngineEvent, { type: 'error' }>, 'statusCode' | 'message'>): Reason {
-  if (statusCode === 402 || /credit balance|insufficient (credit|fund|balance|quota)|exceeded your current quota/i.test(message)) return 'no-money';
+  if (statusCode === 402 || /credit balance|insufficient (credit|fund|balance|quota)|exceeded your current quota|reached your specified .*usage limits/i.test(message)) return 'no-money';
   if (/key could not be read/i.test(message)) return 'key-unreadable';
   if (/model service is not reachable/i.test(message)) return 'no-internet';
   switch (statusCode) {

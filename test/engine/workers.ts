@@ -10,6 +10,7 @@ import { OpenCodeEngine } from '../../src/engines/opencode';
 import { RestartPolicy } from '../../src/engines/restart-policy';
 import { workerWords } from '../../src/main/worker-words';
 import type { Mode, TaskView } from '../../src/shared/office';
+import type { SpendingLimits } from '../../src/shared/spending';
 import { texts } from '../../src/shared/texts';
 import { FakeModel, type FakeRequest } from '../fake-models/fake-model';
 import { program } from './office';
@@ -32,7 +33,9 @@ export const view = (id: string): TaskView => {
 export const reach = (id: string, state: string) => expect.poll(() => `${view(id).state} ${view(id).reason ?? ''}`.trim(), { timeout }).toBe(state);
 export const said = ({ body }: FakeRequest): string => JSON.stringify(body['messages']);
 
-export function open(): void {
+let limits: SpendingLimits;
+export function open(spendingLimits: SpendingLimits = { dayMoney: null, taskTokens: null }): void {
+  limits = spendingLimits;
   const data = join(root, 'данные');
   store = new Store(join(data, 'office.db'));
   office = new Office({
@@ -40,7 +43,7 @@ export function open(): void {
     connections: new Connections({ file: join(root, 'connections.json'), vault: { available: () => Promise.resolve(true), encrypt: (x) => Promise.resolve(x), decrypt: (x) => Promise.resolve(x) } }),
     createEngine: (settings) => engine = new OpenCodeEngine({ ...settings, program, dataFolder: join(data, 'engine'), restartPolicy: new RestartPolicy([100, 100]) }),
     places: { home: homedir(), system: [], own: [data] },
-    onNews: () => undefined,
+    onNews: () => undefined, onMoney: () => undefined, spendingLimits: limits,
     onChange: () => { most = Math.max(most, office.view().tasks.filter(({ state }) => state === 'working' || state === 'waiting').length); },
   });
 }
@@ -67,7 +70,7 @@ beforeEach(async () => {
   writeFileSync(join(root, 'connections.json'), JSON.stringify({ connections: [{
     id: 'other-1', service: 'other', name: 'x', address: model.baseUrl, key: null, problem: null, checkedAt: '', suggested: {}, smallContext: null,
     // The engine gives patches instead of single edits to models with "gpt" in the name.
-    models: ['fake', 'gpt-fake'].map((name) => ({ id: name, name, contextTokens: 100_000, outputTokens: 8_000, price: null })),
+    models: ['fake', 'gpt-fake'].map((name) => ({ id: name, name, contextTokens: 100_000, outputTokens: 8_000, price: { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 } })),
   }] }));
   open();
 });

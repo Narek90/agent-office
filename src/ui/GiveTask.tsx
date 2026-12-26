@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import { isEnded } from '../shared/office';
+import { dollars, spentWords, whole } from '../shared/money';
 import { fill } from '../shared/texts';
+import { spentToday } from './Money';
 import { Avatar, BackLink, Heading, ProblemLine, type ScreenProps } from './parts';
 import { useAction, useDraft } from './useOffice';
 
 interface GiveTaskProps extends ScreenProps { workerId: string | null; projectId: string | null }
 
-export function GiveTask({ office, texts, go, from, workerId, projectId }: GiveTaskProps) {
+export function GiveTask({ office, texts, language, go, from, workerId, projectId }: GiveTaskProps) {
   const t = texts.give;
   const workers = office.workers.filter(({ fired }) => !fired);
   const projects = office.projects.filter(({ removed }) => !removed);
@@ -15,6 +17,7 @@ export function GiveTask({ office, texts, go, from, workerId, projectId }: GiveT
   const [text, setText] = useDraft('give');
   const { busy, problem, run } = useAction();
   const adding = useAction();
+  const { dayMoney, taskTokens } = office.spendingLimits;
   const open = office.tasks.filter((task) => !isEnded(task));
   // A folder could have been removed while the form was open.
   const projectIds = projects.map(({ id }) => id).filter((id) => chosen.includes(id));
@@ -71,7 +74,8 @@ export function GiveTask({ office, texts, go, from, workerId, projectId }: GiveT
           <h2>{fill(t.count, { count: String(projectIds.length) })}</h2>
           <p>{t.rule}</p>
           <p className="hint">{fill(t.limit, { limit: String(office.limit) })}</p>
-          <p className="hint">{t.money}</p>
+          <p className="hint">{dayMoney === null ? t.noDayLimit : fill(t.dayLimit, { money: dollars(dayMoney, language), spent: spentWords(spentToday(office), texts, language) })}</p>
+          {taskTokens !== null && <p className="hint">{fill(t.taskLimit, { tokens: whole(taskTokens, language) })}</p>}
           <ProblemLine problem={problem} texts={texts} />
           <button type="submit" className="main-button" aria-disabled={busy}>{t.submit}</button>
         </aside>

@@ -6,11 +6,17 @@ import {
   type Decision, type Entry, type FileChange, type OfficeProblem, type OfficeResult, type OfficeView, type Project, type Reason,
   type TaskDetails, type TaskState, type TaskView, type UndoResult, type Wait, type Worker, type WorkerDraft,
 } from '../shared/office';
+import type { Price } from '../shared/connections';
 import type { NewsKind } from '../shared/settings';
+import { limitState, sum, tokensOf, type SpendingLimits } from '../shared/spending';
+import type { Admission } from '../proxy/model-proxy';
+import type { MeasuredUsage } from '../proxy/usage-meter';
 import type { Connections } from './connections/connections';
 import { EngineRoom, type EngineSettings } from './engine-room';
 import { copyBeforeEdit, exists, printOf } from './file-copies';
 import { checkNewProject, checkProject, FolderError, overlap, type PrivatePlaces } from './folders';
+import { isFree } from './spending/cost';
+import { Spending } from './spending/spending';
 import type { SavedTask, Store } from './store';
 import { decide, grantOf } from './tasks/decide';
 import { planQueue, type Place } from './tasks/queue';
@@ -44,10 +50,13 @@ export interface OfficeOptions {
   copiesFolder: string;
   places: PrivatePlaces;
   limit: number;
+  spendingLimits: SpendingLimits;
   words: () => WorkerWords;
   onChange: () => void;
   /** Something that the person may want to know while they are away. */
   onNews: (kind: NewsKind, task: { id: string; title: string; worker: string }) => void;
+  /** The spending of the day has come to 80% of the limit, or to the limit itself. */
+  onMoney: (state: 'near' | 'reached', spent: number, limit: number) => void;
 }
 
 /** A task that the engine works on now. It holds its folder until the engine has really let it go. */
@@ -55,6 +64,8 @@ interface Run extends Place {
   task: SavedTask;
   project: Project;
   engine: Engine | null;
+  /** The price at the start: money is counted with it even if the connection is removed meanwhile. */
+  model: { connectionId: string; modelId: string; price: Price | null };
   /** The message has reached the engine, so stopping needs its help. */
   sent: boolean;
   /** Late news about an earlier message must not end this one. */
@@ -66,6 +77,8 @@ interface Run extends Place {
   /** How the worker explains its commands. */
   reasons: Map<string, string>;
   action: TaskView['action'];
+  /** Commands that have not ended yet. */
+  commands: Set<string>;
   retry: number | null;
   unsaved: Map<string, Entry>;
   /** When each step began. */
@@ -82,6 +95,8 @@ class Refuse extends Error {
 
 const now = (): string => new Date().toISOString();
 const abortTimeout = 10_000;
+/** The engine confirms a stop when it has asked Windows to end the command, which takes a moment longer. */
+const commandEnds = 1_500;
 
 /** Workers, projects and tasks, and the only place that decides what the engine does next. */
 export class Office {
@@ -89,6 +104,8 @@ export class Office {
   private projects: Project[];
   private tasks: SavedTask[];
   private limit: number;
+  private spendingLimits: SpendingLimits;
+  private readonly spending: Spending;
   private readonly runs = new Map<string, Run>();
   private readonly sessions = new Map<string, Run>();
   private waits = new Map<string, Wait | null>();
@@ -100,17 +117,19 @@ export class Office {
   constructor(private readonly options: OfficeOptions) {
     const { store, connections, createEngine } = options;
     this.limit = options.limit;
+    this.spendingLimits = options.spendingLimits;
+    this.spending = new Spending(store);
     this.workers = store.workers();
     this.projects = store.projects();
     this.tasks = store.tasks();
-    this.room = new EngineRoom(connections, createEngine, (event) => { this.receive(event); });
+    this.room = new EngineRoom(connections, createEngine, (event) => { this.receive(event); }, (request) => this.admit(request));
     // Nothing starts by itself after an interruption: work costs money, so the person decides.
     for (const task of this.tasks) if (!isEnded(task)) this.move(task, 'stopped', 'app-closed');
   }
 
   view(): OfficeView {
     return {
-      workers: this.workers, projects: this.projects, limit: this.limit,
+      workers: this.workers, projects: this.projects, limit: this.limit, spendingLimits: this.spendingLimits,
       tasks: this.tasks.map((task) => this.taskView(task)).reverse(),
     };
   }
@@ -188,6 +207,7 @@ export class Office {
       const projects = [...new Set(request.projectIds)].map((id) => this.projectOf(id));
       if (projects.length === 0) throw new Refuse('task-folder');
       if (projects.some(({ removed }) => removed)) throw new Refuse('project-removed');
+      if (this.isDayOver(this.priceOf(worker))) throw new Refuse('day-limit');
       const at = now();
       const tasks = projects.map((project): SavedTask => ({
         id: randomUUID(), workerId: worker.id, projectId: project.id, title: titleOf(text), state: 'queued', reason: null, detail: '',
@@ -212,11 +232,15 @@ export class Office {
       if (!task || !isEnded(task)) throw new Refuse('unexpected');
       const text = typed.trim();
       if (text === '' && task.state === 'done') throw new Refuse('task-text');
-      if (this.workerOf(task.workerId).fired) throw new Refuse('worker-fired');
+      const worker = this.workerOf(task.workerId);
+      if (worker.fired) throw new Refuse('worker-fired');
       if (this.projectOf(task.projectId).removed) throw new Refuse('project-removed');
+      if (this.isDayOver(this.priceOf(worker))) throw new Refuse('day-limit');
       const at = now();
       const next: SavedTask = {
         ...task, state: 'queued', reason: null, detail: '', queuedAt: at, endedAt: null, mode: null,
+        // The person agrees to more work, so the limit of one task begins again.
+        usedBefore: this.tokensOf(task),
         unsent: [task.unsent, text].filter(Boolean).join('\n\n') || null,
       };
       assertMove(task.state, next.state);
@@ -234,7 +258,7 @@ export class Office {
   continueInterrupted(): OfficeResult {
     for (const task of this.tasks.filter(isInterrupted).sort((a, b) => a.queuedAt.localeCompare(b.queuedAt))) {
       const result = this.continueTask(task.id, '');
-      if (!result.ok && result.problem === 'not-saved') return result;
+      if (!result.ok && (result.problem === 'not-saved' || result.problem === 'day-limit')) return result;
     }
     return { ok: true, id: '' };
   }
@@ -338,6 +362,11 @@ export class Office {
     this.schedule();
   }
 
+  setSpendingLimits(limits: SpendingLimits): void {
+    this.spendingLimits = limits;
+    this.schedule();
+  }
+
   /** Call when connections have changed: a waiting task may be able to start now. */
   refresh(): void {
     this.schedule();
@@ -369,6 +398,10 @@ export class Office {
   private schedule(): void {
     this.changed();
     if (this.closing) return;
+    // They do not wait for the next day: nothing may begin to spend money while nobody is there.
+    for (const task of this.tasks) {
+      if (task.state === 'queued' && !this.runs.has(task.id) && this.isDayOver(this.priceOf(this.workerOf(task.workerId)))) this.move(task, 'stopped', 'day-limit');
+    }
     const queued = this.tasks.filter(({ id, state }) => state === 'queued' && !this.runs.has(id)).sort((a, b) => a.queuedAt.localeCompare(b.queuedAt));
     const places = queued.map((task): Place => ({
       id: task.id, path: this.projectOf(task.projectId).path, writes: this.workerOf(task.workerId).mode !== 'look',
@@ -386,8 +419,9 @@ export class Office {
   private begin(task: SavedTask, worker: Worker): void {
     const project = this.projectOf(task.projectId);
     const run: Run = {
-      id: task.id, path: project.path, writes: worker.mode !== 'look', task, project, engine: null, sent: false, sawWork: false, stopping: false,
-      failure: null, questions: new Map(), answered: new Set(), reasons: new Map(), action: null, retry: null, unsaved: new Map(), began: new Map(), idle: false, onIdle: null,
+      id: task.id, path: project.path, writes: worker.mode !== 'look', task, project, engine: null,
+      model: { connectionId: worker.connectionId, modelId: worker.modelId, price: this.priceOf(worker) }, sent: false, sawWork: false, stopping: false,
+      failure: null, questions: new Map(), answered: new Set(), reasons: new Map(), action: null, commands: new Set(), retry: null, unsaved: new Map(), began: new Map(), idle: false, onIdle: null,
     };
     this.runs.set(task.id, run);
     task.mode = worker.mode;
@@ -496,6 +530,8 @@ export class Office {
         const target = targetOf(input, run.project.path);
         if (typeof input['description'] === 'string') run.reasons.set(callId, input['description'].slice(0, 300));
         run.action = { tool, target };
+        if (tool === 'bash' && (status === 'pending' || status === 'running')) run.commands.add(callId);
+        else run.commands.delete(callId);
         this.write(run, { key: callId, at: now(), kind: 'action', tool, target, status });
         break;
       }
@@ -511,9 +547,54 @@ export class Office {
         run.failure = event.kind === 'aborted' ? null : { reason: modelReason(event), detail: event.message.slice(0, 500) };
         break;
       case 'usage':
+        // Money is counted in admit(): the engine says nothing about answers that were cut off.
         break;
     }
     this.changed();
+  }
+
+  /** Every request to a model comes through here first. */
+  private admit({ sessionId, connectionId }: { sessionId: string | null; connectionId: string }): Admission {
+    const run = sessionId === null ? undefined : this.sessions.get(sessionId);
+    if (!run || run.stopping || !this.isCurrent(run) || run.model.connectionId !== connectionId) return { refuse: 'This request belongs to no working task' };
+    const { taskTokens } = this.spendingLimits;
+    const reason = this.isDayOver(run.model.price) ? 'day-limit' : taskTokens !== null && this.portionOf(run.task) >= taskTokens ? 'task-limit' : null;
+    if (reason) {
+      this.stopAll((task) => task === run.task, reason);
+      return { refuse: 'The limit set by the user is reached' };
+    }
+    return { count: (usage) => { this.count(run, usage); } };
+  }
+
+  /** Also after a stop: the service takes money for the part that it has already written. */
+  private count({ task, model }: Run, usage: MeasuredUsage): void {
+    const { dayMoney } = this.spendingLimits;
+    const before = limitState(this.spending.today().cost, dayMoney);
+    this.spending.add(task.id, model, usage);
+    const { cost } = this.spending.today();
+    const after = limitState(cost, dayMoney);
+    this.changed();
+    if (dayMoney === null || after === before || after === 'fine') return;
+    this.options.onMoney(after, cost, dayMoney);
+    // Those who work are stopped by their next request, so that a finished answer is not lost.
+    if (after === 'reached') this.schedule();
+  }
+
+  /** Models that cost nothing may go on. An unknown price is not free. */
+  private isDayOver(price: Price | null): boolean {
+    return !isFree(price) && limitState(this.spending.today().cost, this.spendingLimits.dayMoney) === 'reached';
+  }
+
+  private tokensOf(task: SavedTask): number {
+    return tokensOf(sum(this.spending.of(task.id)));
+  }
+
+  private portionOf(task: SavedTask): number {
+    return this.tokensOf(task) - (task.usedBefore ?? 0);
+  }
+
+  private priceOf({ connectionId, modelId }: Worker): Price | null {
+    return this.options.connections.list().find(({ id }) => id === connectionId)?.models.find(({ id }) => id === modelId)?.price ?? null;
   }
 
   private asked(run: Run, event: Extract<EngineEvent, { type: 'permission' }>): void {
@@ -663,6 +744,7 @@ export class Office {
       await idle;
     } finally {
       clearTimeout(timer);
+      if (run.commands.size > 0) await new Promise((resolve) => { setTimeout(resolve, commandEnds); });
       this.release(run);
     }
   }
@@ -693,8 +775,8 @@ export class Office {
     Object.assign(task, { state, reason, detail, ...(isEnded({ state }) ? { endedAt: now() } : {}) });
     this.save(task);
     this.changed();
-    const kind = state === 'stopped' && reason === 'engine-crashed' ? 'error' : state;
-    if (kind === 'waiting' || kind === 'done' || kind === 'error') {
+    const kind = reason === 'engine-crashed' ? 'error' : reason === 'task-limit' ? 'limit' : state;
+    if (kind === 'waiting' || kind === 'done' || kind === 'error' || kind === 'limit') {
       this.options.onNews(kind, { id: task.id, title: task.title, worker: this.workerOf(task.workerId).name });
     }
   }
@@ -742,6 +824,7 @@ export class Office {
       })) : [],
       action: run && !run.stopping ? run.action : null,
       retry: run && !run.stopping ? run.retry : null,
+      spent: this.spending.of(id), portion: this.portionOf(task),
     };
   }
 

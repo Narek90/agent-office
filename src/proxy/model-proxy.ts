@@ -3,6 +3,7 @@ import http, { type IncomingMessage, type ServerResponse } from 'node:http';
 import https from 'node:https';
 import { pipeline } from 'node:stream';
 import { SecretFilter } from './secret-filter';
+import { UsageMeter, type MeasuredUsage } from './usage-meter';
 
 export interface ModelConnection {
   id: string;
@@ -11,11 +12,19 @@ export interface ModelConnection {
   baseUrl: string;
 }
 
+/** Whether a request may go to the service, and who pays for it. */
+export type Admission = { refuse: string } | { count: (usage: MeasuredUsage) => void };
+
 export interface ModelProxyOptions {
   connections: readonly ModelConnection[];
   /** Returns the real key at the moment of a request, or null if there is none, as with Ollama. */
   readKey: (connectionId: string) => string | null | Promise<string | null>;
+  /** Asked before every request, so nothing is paid for after a limit or without a task. The session is what the engine calls it. */
+  admit: (request: { sessionId: string | null; connectionId: string }) => Admission;
 }
+
+/** The engine names the conversation here. The header is not passed on. */
+const sessionHeader = 'x-session-affinity';
 
 const endpoints = { anthropic: '/messages', openai: '/chat/completions' } as const;
 const passedRequestHeaders = ['content-type', 'accept', 'anthropic-version', 'anthropic-beta'];
@@ -90,10 +99,17 @@ export class ModelProxy {
       return;
     }
     if (response.destroyed) return;
-    this.forward(connection, key, url.search, request, response);
+    const session = request.headers[sessionHeader];
+    const admission = this.options.admit({ sessionId: typeof session === 'string' ? session : null, connectionId: connection.id });
+    if ('refuse' in admission) {
+      // Not a status that the engine would try again.
+      refuse(response, 400, admission.refuse);
+      return;
+    }
+    this.forward(connection, key, url.search, admission.count, request, response);
   }
 
-  private forward(connection: ModelConnection, key: string | null, search: string, request: IncomingMessage, response: ServerResponse): void {
+  private forward(connection: ModelConnection, key: string | null, search: string, count: (usage: MeasuredUsage) => void, request: IncomingMessage, response: ServerResponse): void {
     const target = new URL(connection.baseUrl.replace(/\/+$/, '') + endpoints[connection.format] + search);
     // Without compression the key can be found in the answer.
     const headers: Record<string, string> = { 'accept-encoding': 'identity' };
@@ -120,7 +136,9 @@ export class ModelProxy {
       }
       response.writeHead(status, passed);
       response.flushHeaders();
-      pipeline(answer, new SecretFilter(key ?? ''), response, () => undefined);
+      const filter = new SecretFilter(key ?? '');
+      if (status >= 400) pipeline(answer, filter, response, () => undefined);
+      else pipeline(answer, new UsageMeter(connection.format, Number(request.headers['content-length'] ?? 0), count), filter, response, () => undefined);
     });
     upstream.on('error', () => {
       if (response.headersSent) response.destroy();

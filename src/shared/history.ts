@@ -1,3 +1,4 @@
+import { dayOf, sum, tokensOf, type Spent } from './spending';
 import { isEnded, type TaskState, type TaskView } from './office';
 
 export const periods = ['all', 'today', 'two-days', 'week', 'month'] as const;
@@ -22,9 +23,12 @@ const plain = (text: string): string => text.toLocaleLowerCase().replaceAll('\u0
 /** A task can be stopped in the queue, before it has begun. */
 export const begunAt = (task: TaskView): string => task.startedAt ?? task.endedAt ?? task.createdAt;
 
+const beginOf = (period: Period, now: Date): Date | null =>
+  (period === 'all' ? null : new Date(now.getFullYear(), now.getMonth(), now.getDate() - days[period] + 1));
+
 /** Tasks that wait in the queue are not history yet. The newest one is first. */
 export function findTasks(tasks: readonly TaskView[], { text, workerId, projectId, period, state }: HistoryFilter, now: Date): TaskView[] {
-  const since = period === 'all' ? null : new Date(now.getFullYear(), now.getMonth(), now.getDate() - days[period] + 1);
+  const since = beginOf(period, now);
   const words = plain(text);
   return tasks
     .filter((task) => task.state !== 'queued'
@@ -47,4 +51,28 @@ export function byDay(tasks: readonly TaskView[]): { day: string; tasks: TaskVie
     else found.push({ day, tasks: [task] });
   }
   return found;
+}
+
+export const spendingViews = ['day', 'worker', 'project'] as const;
+export type SpendingView = (typeof spendingViews)[number];
+
+/**
+ * What the found tasks have used in this period. A task that went on for two days belongs to both of them,
+ * so tasks that began earlier count too. Days go from the newest one, others from the most expensive.
+ */
+export function findSpending(tasks: readonly TaskView[], filter: HistoryFilter, now: Date, by: SpendingView): { key: string; spent: Spent }[] {
+  const since = beginOf(filter.period, now);
+  const first = since && dayOf(since);
+  const groups = new Map<string, Spent[]>();
+  // Without the state "queued": a continued task may wait there, but its money is spent already.
+  const queued = filter.state === 'all' ? tasks.filter((task) => task.state === 'queued').map((task) => ({ ...task, state: 'stopped' as const })) : [];
+  for (const task of findTasks([...tasks, ...queued], { ...filter, period: 'all' }, now)) {
+    for (const part of task.spent) {
+      if (first !== null && part.day < first) continue;
+      const key = by === 'day' ? part.day : by === 'worker' ? task.workerId : task.projectId;
+      groups.set(key, [...groups.get(key) ?? [], part]);
+    }
+  }
+  return [...groups].map(([key, parts]) => ({ key, spent: sum(parts) }))
+    .sort((a, b) => (by === 'day' ? b.key.localeCompare(a.key) : b.spent.cost - a.spent.cost || tokensOf(b.spent) - tokensOf(a.spent)));
 }

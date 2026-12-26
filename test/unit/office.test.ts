@@ -149,6 +149,26 @@ describe('the queue', () => {
     await state(second, 'working');
   });
 
+  it('keeps the folder a moment longer when a command was running: Windows ends it after the engine has answered', async () => {
+    const [project, other] = [folder('a'), folder('b')];
+    const worker = hire();
+    const command = (text: string, status: 'running' | 'completed'): void => {
+      engine().emit({ type: 'tool', sessionId: session(text), callId: text, tool: 'bash', status, input: { command: 'x' } });
+    };
+    const [first, second, third, fourth] = [give(worker, project, 'раз'), give(worker, project, 'два'), give(worker, other, 'три'), give(worker, other, 'четыре')];
+    await state(first, 'working');
+    await state(third, 'working');
+    command('раз', 'running');
+    command('три', 'running');
+    command('три', 'completed');
+    ok(office.stopTask(first));
+    ok(office.stopTask(third));
+    await state(fourth, 'working');
+    await new Promise((done) => { setTimeout(done, 300); });
+    expect(task(second).state).toBe('queued');
+    await vi.waitFor(() => { expect(task(second).state).toBe('working'); }, { timeout: 5_000 });
+  });
+
   it.each(['startGate', 'createGate', 'sendGate'] as const)('can be stopped and continued while it is getting ready (%s)', async (gate) => {
     let free = (): void => undefined;
     onNewEngine((created) => { created[gate] = new Promise((done) => { free = done; }); });

@@ -76,7 +76,7 @@ test('the window is isolated from the system', async ({ launch }) => {
   })).toEqual({ require: 'undefined', process: 'undefined', methods: [
     'addConnection', 'addProject', 'answerQuestion', 'checkConnection', 'continueInterrupted', 'continueTask', 'fireWorker', 'getAppInfo', 'getChanges', 'getOffice', 'getTask',
     'giveTask', 'listConnections', 'onOfficeChange', 'onOpenTask', 'openPage', 'removeConnection', 'removeProject', 'replaceKey', 'returnWorker', 'saveWorker', 'setLanguage',
-    'setLimit', 'setNotifications', 'setTheme', 'stopTask', 'undoEdits',
+    'setLimit', 'setNotifications', 'setSpendingLimits', 'setTheme', 'stopTask', 'undoEdits',
   ] });
 
   expect(await page.evaluate(() => {

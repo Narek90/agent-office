@@ -1,5 +1,8 @@
 import { isActive, isEnded } from '../shared/office';
+import { spentWords } from '../shared/money';
+import { sum, tokensOf } from '../shared/spending';
 import { fill } from '../shared/texts';
+import { spentToday } from './Money';
 import { Avatar, Heading, ProblemLine, StateMark, StopButton, Sure, taskLine, timeOf, whoAndWhere, type ScreenProps } from './parts';
 import { useAction } from './useOffice';
 
@@ -19,6 +22,8 @@ export function ProjectsScreen({ office, texts, language, go }: ScreenProps) {
         {projects.map((project) => {
           const tasks = office.tasks.filter(({ projectId }) => projectId === project.id);
           const active = tasks.filter(isActive);
+          const spent = sum(tasks.flatMap((task) => task.spent));
+          const today = spentToday(office, ({ projectId }) => projectId === project.id);
           const queued = tasks.filter(({ state }) => state === 'queued').reverse();
           const last = tasks.filter(isEnded).sort((a, b) => (b.endedAt ?? '').localeCompare(a.endedAt ?? ''))[0];
           const lastPlace = last && whoAndWhere(last, office);
@@ -48,6 +53,7 @@ export function ProjectsScreen({ office, texts, language, go }: ScreenProps) {
                 <p>{last ? <>{t.last} <button type="button" className="link" onClick={() => { go({ name: 'task', taskId: last.id }); }}>{last.title}</button><br />
                   <small className="hint">{[lastPlace?.worker.name, texts.task.states[last.state], timeOf(last.endedAt ?? last.createdAt, language)].filter(Boolean).join(', ')}</small></> : t.noTasks}</p>
               )}
+              {tokensOf(spent) > 0 && <p className="hint">{spent.unpriced && spent.cost === 0 ? texts.spending.totalUnknown : fill(texts.spending.total, { money: spentWords(spent, texts, language), today: spentWords(today, texts, language) })}</p>}
               <div className="actions">
                 {office.workers.some(({ fired }) => !fired) && (
                   <button type="button" className="button" onClick={() => { go({ name: 'give', workerId: null, projectId: project.id }); }}>{texts.office.give}</button>

@@ -33,7 +33,7 @@ it.each([
   const connections = new Connections({ file, vault: {
     available: () => Promise.resolve(true), encrypt: (key) => Promise.resolve(key), decrypt: (text) => Promise.resolve(Buffer.from(text, 'hex').toString().split(' ').at(-1) ?? ''),
   } });
-  const proxy = new ModelProxy({ connections: connections.forProxy(), readKey: (id) => connections.readKey(id) });
+  const proxy = new ModelProxy({ connections: connections.forProxy(), readKey: (id) => connections.readKey(id), admit: () => ({ count: () => undefined }) });
   await proxy.start();
   const engine = new OpenCodeEngine({ program, dataFolder: join(root, 'данные'), proxyPassword: proxy.password, connections: connections.forEngine((id) => proxy.urlFor(id)) });
   const events: EngineEvent[] = [];

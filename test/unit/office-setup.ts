@@ -8,6 +8,8 @@ import { Office } from '../../src/core/office';
 import { Store } from '../../src/core/store';
 import { workerWords } from '../../src/main/worker-words';
 import type { OfficeResult, TaskView, WorkerDraft } from '../../src/shared/office';
+import type { Price } from '../../src/shared/connections';
+import type { SpendingLimits } from '../../src/shared/spending';
 import { texts } from '../../src/shared/texts';
 import { FakeEngine } from './fake-engine';
 
@@ -25,17 +27,24 @@ export let office: Office;
 export let news: string[][];
 
 const words = workerWords(texts.ru.worker);
+/** Models without a price here have an unknown one. */
+export const prices: Record<string, Price> = {
+  paid: { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 }, local: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+};
 export const saveConnections = (...models: string[]): void => {
-  const model = (id: string) => ({ id, name: id, contextTokens: 100_000, outputTokens: 8_000, price: null });
+  const model = (id: string) => ({ id, name: id, contextTokens: 100_000, outputTokens: 8_000, price: prices[id] ?? null });
   writeFileSync(join(data, 'connections.json'), JSON.stringify({ connections: [{
     id: 'c', service: 'other', name: 'x', address: 'http://127.0.0.1:9/v1', key: null, problem: null, checkedAt: '', suggested: {}, smallContext: null, models: models.map(model),
   }] }));
   connections = new Connections({ file: join(data, 'connections.json'), vault: { available: () => Promise.resolve(false), encrypt: (x) => Promise.resolve(x), decrypt: (x) => Promise.resolve(x) } });
 };
-export const open = (limit = 3): void => {
+/** Messages about the limit of the day. */
+export let money: unknown[][];
+export const open = (limit = 3, limits: SpendingLimits = { dayMoney: null, taskTokens: null }): void => {
   store = new Store(join(data, 'office.db'));
   office = new Office({
     store, connections, limit, copiesFolder: join(data, 'copies'), words: () => words, onChange: () => undefined, onNews: (kind, about) => { news.push([kind, about.worker, about.title]); },
+    spendingLimits: limits, onMoney: (...about) => { money.push(about); },
     places: { home: homedir(), system: [process.env['SystemRoot'] ?? 'C:\\Windows'], own: [data] },
     createEngine: () => { const engine = new FakeEngine(); prepare(engine); engines.push(engine); return engine; },
   });
@@ -47,6 +56,7 @@ beforeEach(() => {
   mkdirSync(data);
   engines = [];
   news = [];
+  money = [];
   prepare = () => undefined;
   saveConnections('m', 'm2');
   open();

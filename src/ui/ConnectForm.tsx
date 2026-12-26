@@ -114,7 +114,8 @@ export function ConnectForm({ texts, replacing, first, alone, onResult, onCancel
       )}
       <section>
         {!replacing && <h2>{t.check}</h2>}
-        <p className="hint">{paidCheck ? t.costs : t.free} {service !== 'ollama' && t.limit}</p>
+        <p className="hint">{paidCheck ? t.costs : t.free} {service !== 'ollama' && t.limit}{' '}
+          {service === 'anthropic' && <PageLink page="anthropic-limits" label={fill(texts.spending.servicePage, { name: t.services.anthropic.name })} texts={texts} />}</p>
         {problem && <ProblemNote service={service} problem={problem} texts={texts} id="problem" />}
         <div className="actions">
           <button type="submit" className="main-button" aria-disabled={busy}>{busy ? t.busy : service === 'ollama' ? t.find : t.submit}</button>

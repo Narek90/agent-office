@@ -3,6 +3,7 @@ import { isEnded, type Entry, type TaskDetails } from '../shared/office';
 import { fill, type Texts } from '../shared/texts';
 import { actionWords, Avatar, BackLink, Heading, ProblemLine, reasonWords, StateMark, taskLine, timeOf, whoAndWhere, type ScreenProps } from './parts';
 import { ChangedFiles } from './ChangedFiles';
+import { TaskMoney } from './Money';
 import { QuestionCard } from './QuestionCard';
 import { useAction, useDraft } from './useOffice';
 
@@ -83,13 +84,16 @@ export function TaskScreen({ office, texts, language, go, from, taskId }: Screen
             </section>
           ))}
         </div>
-        <section>
-          <h2>{t.log}</h2>
-          {log.length === 0 && <p className="hint">{t.noLog}</p>}
-          <ol className="log">
-            {log.map((entry) => <li key={entry.key}><time dateTime={entry.at}>{timeOf(entry.at, language)}</time><span>{logWords(entry, texts)}</span></li>)}
-          </ol>
-        </section>
+        <div className="fields">
+          <TaskMoney {...{ task, office, texts, language }} />
+          <section>
+            <h2>{t.log}</h2>
+            {log.length === 0 && <p className="hint">{t.noLog}</p>}
+            <ol className="log">
+              {log.map((entry) => <li key={entry.key}><time dateTime={entry.at}>{timeOf(entry.at, language)}</time><span>{logWords(entry, texts)}</span></li>)}
+            </ol>
+          </section>
+        </div>
       </div>
     </>
   );

@@ -18,8 +18,11 @@ export function useOffice(initial: OfficeView): OfficeView {
     };
     const stop = window.office.onOfficeChange(refresh);
     refresh();
+    // At midnight "today" begins again, although nothing has changed in the office.
+    const timer = setInterval(refresh, 60_000);
     return () => {
       shown = Infinity;
+      clearInterval(timer);
       stop();
     };
   }, []);

@@ -1,4 +1,5 @@
 import type { Problem } from './connections';
+import type { DaySpent, SpendingLimits } from './spending';
 
 export const roles = ['programmer', 'reviewer', 'tester', 'writer', 'researcher', 'custom'] as const;
 export type Role = (typeof roles)[number];
@@ -33,7 +34,7 @@ export type TaskState = 'queued' | 'starting' | 'working' | 'waiting' | 'done' |
 
 /** Why a task stopped or failed; problems of the model service have the same words as in connections. */
 export type Reason = Problem
-  | 'by-you' | 'fired' | 'project-removed' | 'app-closed' | 'engine-crashed'
+  | 'day-limit' | 'task-limit' | 'by-you' | 'fired' | 'project-removed' | 'app-closed' | 'engine-crashed'
   | 'engine-failed' | 'no-model' | 'folder-missing' | 'folder-unsafe' | 'model-error';
 
 export interface Task {
@@ -85,6 +86,10 @@ export interface TaskView extends Task {
   action: { tool: string; target: string } | null;
   /** The service does not answer and the engine tries again. */
   retry: number | null;
+  /** What it has used, day by day. */
+  spent: DaySpent[];
+  /** Tokens since the person last let it work; the limit of one task is about them. */
+  portion: number;
 }
 
 /** One line of the conversation or of the work log. */
@@ -116,11 +121,12 @@ export interface OfficeView {
   /** New ones first. */
   tasks: TaskView[];
   limit: number;
+  spendingLimits: SpendingLimits;
 }
 
 export interface TaskDetails { task: TaskView; entries: Entry[] }
 
-export type OfficeProblem = 'not-saved' | 'worker-name' | 'worker-model' | 'worker-fired' | 'task-text' | 'task-folder' | 'project-removed'
+export type OfficeProblem = 'not-saved' | 'day-limit' | 'worker-name' | 'worker-model' | 'worker-fired' | 'task-text' | 'task-folder' | 'project-removed'
   | 'undo-running' | 'undo-busy' | 'undo-failed' | 'folder-already' | 'folder-missing' | 'folder-unsafe' | 'folder-disk' | 'folder-home' | 'folder-system' | 'unexpected';
 
 export type OfficeResult = { ok: true; id: string } | { ok: false; problem: OfficeProblem };

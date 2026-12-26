@@ -34,6 +34,12 @@ describe.each(['anthropic', 'openai'] as const)('a task through the real engine,
       input: 120, output: 30, reasoning: 0, cacheRead: 40, cacheWrite: format === 'anthropic' ? 50 : 0,
     }));
 
+    // The proxy counts the same without the engine, and knows whose request it was.
+    expect(office.usage).toEqual(Array(2).fill({
+      tokens: { input: 120, output: 30, cacheRead: 40, cacheWrite: format === 'anthropic' ? 50 : 0 }, charged: null, estimated: false,
+    }));
+    expect(office.sessions).toEqual([session, session]);
+
     // Only the two steps of the task were paid for: no hidden requests.
     expect(model.requests).toHaveLength(2);
     for (const { headers } of model.requests) {

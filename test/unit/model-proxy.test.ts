@@ -1,10 +1,15 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { afterEach, describe, expect, it } from 'vitest';
-import { ModelProxy } from '../../src/proxy/model-proxy';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { ModelProxy, type ModelProxyOptions } from '../../src/proxy/model-proxy';
+import type { MeasuredUsage } from '../../src/proxy/usage-meter';
 
 const key = 'sk-real-key-1234567890';
 const cleanups: (() => Promise<void>)[] = [];
+let usage: MeasuredUsage[] = [];
+const count = (used: MeasuredUsage): void => { usage.push(used); };
+let admit: ModelProxyOptions['admit'];
+beforeEach(() => { usage = []; admit = () => ({ count }); });
 afterEach(async () => { for (const clean of cleanups.splice(0)) await clean(); });
 
 async function service(answer: http.RequestListener): Promise<string> {
@@ -14,7 +19,7 @@ async function service(answer: http.RequestListener): Promise<string> {
   return `http://127.0.0.1:${String((server.address() as AddressInfo).port)}/v1`;
 }
 async function proxyTo(baseUrl: string, format: 'anthropic' | 'openai' = 'anthropic', readKey: () => string | null = () => key): Promise<ModelProxy> {
-  const proxy = new ModelProxy({ connections: [{ id: 'мой сервис', format, baseUrl }], readKey });
+  const proxy = new ModelProxy({ connections: [{ id: 'мой сервис', format, baseUrl }], readKey, admit: (request) => admit(request) });
   await proxy.start();
   cleanups.push(() => proxy.stop());
   return proxy;
@@ -112,8 +117,36 @@ describe('model proxy', () => {
     expect(seen['x-api-key']).toBeUndefined();
   });
 
+  it('refuses before the service is asked, and says whose request it is', async () => {
+    let calls = 0;
+    const proxy = await proxyTo(await service((_request, response) => { calls++; response.end(); }));
+    const seen: unknown[] = [];
+    admit = (request) => { seen.push(request); return { refuse: 'Enough' }; };
+    const response = await ask(proxy, { headers: { 'x-session-affinity': 's1' } });
+    expect([response.status, await response.text()]).toEqual([400, expect.stringContaining('Enough')]);
+    await ask(proxy);
+    expect(seen).toEqual([{ sessionId: 's1', connectionId: 'мой сервис' }, { sessionId: null, connectionId: 'мой сервис' }]);
+    expect(calls).toBe(0);
+  });
+
+  it('counts an answer that was cut off, and nothing for an error', async () => {
+    const start = 'data: {"type":"message_start","message":{"usage":{"input_tokens":10,"cache_read_input_tokens":5,"cache_creation_input_tokens":7,"output_tokens":1}}}\n\n';
+    const proxy = await proxyTo(await service((_request, response) => {
+      response.writeHead(200, { 'content-type': 'text/event-stream' });
+      response.write(`${start}data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"${'x'.repeat(400)}"}}\n\n`);
+    }));
+    const stop = new AbortController();
+    const response = await ask(proxy, { signal: stop.signal });
+    await response.body?.getReader().read();
+    stop.abort();
+    await expect.poll(() => usage).toEqual([{ tokens: { input: 10, output: 100, cacheRead: 5, cacheWrite: 7 }, charged: null, estimated: true }]);
+    const broken = await proxyTo(await service((_request, answer) => { answer.writeHead(500).end(start); }));
+    await (await ask(broken)).text();
+    expect(usage).toHaveLength(1);
+  });
+
   it.each(['http://service.example/v1', 'ftp://127.0.0.1/', 'https://user:pass@service.example/v1', 'https://service.example/v1?key=1', 'nonsense'])(
     'does not accept the address %s', (baseUrl) => {
-      expect(() => new ModelProxy({ connections: [{ id: 'x', format: 'openai', baseUrl }], readKey: () => key })).toThrow();
+      expect(() => new ModelProxy({ connections: [{ id: 'x', format: 'openai', baseUrl }], readKey: () => key, admit })).toThrow();
     });
 });

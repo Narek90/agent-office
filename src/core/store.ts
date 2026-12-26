@@ -4,6 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { printOf } from './file-copies';
 import type { Entry, Mode, Project, Task, Worker } from '../shared/office';
 import type { FileCopy } from './file-copies';
+import { clean, type DaySpent } from '../shared/spending';
 
 /** A task with the parts that the window does not need. */
 export interface SavedTask extends Task {
@@ -18,9 +19,14 @@ export interface SavedTask extends Task {
   grants?: string[];
   /** What the program has to tell the worker with the next message. */
   notice?: string | null;
+  /** Tokens it had used when the person last let it work: the limit counts from there. */
+  usedBefore?: number;
 }
 
-const version = 2;
+/** One request to a model. */
+export interface UsageRecord extends DaySpent { taskId: string; at: string; connectionId: string; modelId: string }
+
+const version = 3;
 const schema = `
   CREATE TABLE workers (id TEXT PRIMARY KEY, data TEXT NOT NULL);
   CREATE TABLE projects (id TEXT PRIMARY KEY, data TEXT NOT NULL);
@@ -35,6 +41,14 @@ const toSecond = `
   ALTER TABLE copies ADD COLUMN after TEXT;
   ALTER TABLE copies ADD COLUMN call_id TEXT NOT NULL DEFAULT '';
   ALTER TABLE copies ADD COLUMN undone INTEGER NOT NULL DEFAULT 0;
+`;
+
+/** Version 3: what each request has cost. An empty cost means that the price was unknown. */
+const toThird = `
+  CREATE TABLE usage (
+    position INTEGER PRIMARY KEY, task_id TEXT NOT NULL, at TEXT NOT NULL, day TEXT NOT NULL, connection_id TEXT NOT NULL, model_id TEXT NOT NULL,
+    input INTEGER NOT NULL, output INTEGER NOT NULL, cache_read INTEGER NOT NULL, cache_write INTEGER NOT NULL, cost REAL, estimated INTEGER NOT NULL
+  );
 `;
 
 /** Everything the office remembers. No keys are stored here. */
@@ -79,6 +93,22 @@ export class Store {
   /** The copies themselves are kept. */
   markUndone(taskId: string, path: string): void {
     this.database.prepare('UPDATE copies SET undone = 1 WHERE task_id = ? AND path = ? COLLATE NOCASE').run(taskId, path);
+  }
+
+  addUsage({ taskId, at, day, connectionId, modelId, input, output, cacheRead, cacheWrite, cost, unpriced, estimated }: UsageRecord): void {
+    this.database.prepare('INSERT INTO usage (task_id, at, day, connection_id, model_id, input, output, cache_read, cache_write, cost, estimated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(taskId, at, day, connectionId, modelId, input, output, cacheRead, cacheWrite, unpriced ? null : cost, Number(estimated));
+  }
+
+  /** One sum for each task and day. */
+  usage(): (DaySpent & { taskId: string })[] {
+    return this.database.prepare(`
+      SELECT task_id AS taskId, day, SUM(input) AS input, SUM(output) AS output, SUM(cache_read) AS cacheRead, SUM(cache_write) AS cacheWrite,
+        COALESCE(SUM(cost), 0) AS cost, MAX(cost IS NULL) AS unpriced, MAX(estimated) AS estimated
+      FROM usage GROUP BY task_id, day ORDER BY day`).all().map((row) => {
+      const sums = row as unknown as DaySpent & { taskId: string };
+      return { ...sums, cost: clean(sums.cost), unpriced: row['unpriced'] === 1, estimated: row['estimated'] === 1 };
+    });
   }
 
   /** All of it is saved, or nothing. */
@@ -144,8 +174,8 @@ function prepare(file: string): DatabaseSync {
     if (found > version) throw new Error('The data was saved by a newer version of the program');
     if (database.prepare('PRAGMA quick_check').get()?.['quick_check'] !== 'ok') throw Object.assign(new Error('The data is damaged'), { errcode: 11 });
     if (found < version) {
-      database.exec(`BEGIN; ${found < 1 ? schema : ''} ${toSecond}`);
-      describeOldCopies(database);
+      database.exec(`BEGIN; ${found < 1 ? schema : ''} ${found < 2 ? toSecond : ''} ${toThird}`);
+      if (found < 2) describeOldCopies(database);
       database.exec(`PRAGMA user_version = ${String(version)}; COMMIT;`);
     }
     return database;

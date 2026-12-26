@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { byDay, everything, findTasks, type HistoryFilter } from '../../src/shared/history';
+import { byDay, everything, findSpending, findTasks, type HistoryFilter, type SpendingView } from '../../src/shared/history';
+import { nothing, tokensOf } from '../../src/shared/spending';
 import type { TaskState, TaskView } from '../../src/shared/office';
 
 const now = new Date(2026, 11, 25, 0, 30);
 const at = (day: number, hour: number, minute = 0): string => new Date(2026, 11, day, hour, minute).toISOString();
 const task = (id: string, state: TaskState, startedAt: string | null, changes: Partial<TaskView> = {}): TaskView => ({
   id, workerId: 'w1', projectId: 'p1', title: id, state, reason: null, detail: '', createdAt: at(1, 1), startedAt, endedAt: null,
-  wait: null, questions: [], action: null, retry: null, ...changes,
+  wait: null, questions: [], action: null, retry: null, spent: [], portion: 0, ...changes,
 });
 const all = [
   task('сегодня', 'done', at(25, 0, 10)), task('Ёлка поздно вчера', 'error', at(24, 23, 59), { workerId: 'w2' }), task('позавчера', 'stopped', at(23, 12), { projectId: 'p2' }),
@@ -34,5 +35,22 @@ describe('history', () => {
   it('groups by the days of this computer', () => {
     expect(byDay(findTasks(all, everything, now)).map(({ tasks }) => tasks.length)).toEqual([2, 2, 2, 1, 1, 1]);
     expect(byDay([])).toEqual([]);
+  });
+
+  it('splits the money by days, workers and projects, also for a task that went on after midnight', () => {
+    const spent = (day: string, cost: number, input = 10) => ({ ...nothing, day: `2026-12-${day}`, cost, input });
+    const tasks = [
+      task('два дня', 'done', at(25, 0, 10), { spent: [spent('24', 0.1), spent('25', 0.2)] }),
+      task('вчера', 'done', at(24, 9), { workerId: 'w2', projectId: 'p2', spent: [spent('24', 0.2)] }),
+      task('продолжение ждёт', 'queued', null, { spent: [spent('10', 1)] }),
+    ];
+    const rows = (by: SpendingView, filter: Partial<HistoryFilter> = {}) => findSpending(tasks, { ...everything, ...filter }, now, by).map(({ key, spent: { cost } }) => [key, cost]);
+    expect(rows('day')).toEqual([['2026-12-25', 0.2], ['2026-12-24', 0.3], ['2026-12-10', 1]]);
+    expect(rows('worker')).toEqual([['w1', 1.3], ['w2', 0.2]]);
+    expect(rows('project', { period: 'two-days' })).toEqual([['p1', 0.3], ['p2', 0.2]]);
+    expect(rows('day', { period: 'today' })).toEqual([['2026-12-25', 0.2]]);
+    expect(rows('day', { workerId: 'w2' })).toEqual([['2026-12-24', 0.2]]);
+    expect(rows('day', { state: 'error' })).toEqual([]);
+    expect(findSpending(tasks, everything, now, 'worker').map(({ spent: used }) => tokensOf(used))).toEqual([30, 10]);
   });
 });

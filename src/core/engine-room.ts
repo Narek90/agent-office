@@ -1,6 +1,6 @@
 import type { Engine, EngineEvent } from '../engines/engine';
 import type { EngineConnection } from '../engines/opencode-config';
-import { ModelProxy } from '../proxy/model-proxy';
+import { ModelProxy, type ModelProxyOptions } from '../proxy/model-proxy';
 import type { Connections } from './connections/connections';
 
 export interface EngineSettings { connections: EngineConnection[]; proxyPassword: string }
@@ -24,6 +24,7 @@ export class EngineRoom {
     private readonly connections: Connections,
     private readonly create: (settings: EngineSettings) => Engine,
     private readonly onEvent: (event: EngineEvent) => void,
+    private readonly admit: ModelProxyOptions['admit'],
   ) {}
 
   /** False when the engine has to be restarted for this model, which would interrupt other tasks. */
@@ -59,7 +60,7 @@ export class EngineRoom {
 
   private async open(room: Room, old: Room | null): Promise<Engine> {
     if (old) await end(old);
-    const proxy = new ModelProxy({ connections: this.connections.forProxy(), readKey: (id) => this.connections.readKey(id) });
+    const proxy = new ModelProxy({ connections: this.connections.forProxy(), readKey: (id) => this.connections.readKey(id), admit: this.admit });
     room.proxy = proxy;
     try {
       await proxy.start();

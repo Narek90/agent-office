@@ -1,7 +1,10 @@
 import { useState } from 'react';
 import { isActive, isEnded, isInterrupted, type TaskView, type Worker } from '../shared/office';
 import { fill } from '../shared/texts';
+import { spentWords } from '../shared/money';
+import { limitState, sum, tokensOf } from '../shared/spending';
 import { Icon } from './Icon';
+import { MoneyNote, spentToday } from './Money';
 import { Avatar, Heading, ProblemLine, StateMark, StopButton, Sure, taskLine, timeOf, whoAndWhere, type ScreenProps } from './parts';
 import { QuestionCard } from './QuestionCard';
 import { useAction } from './useOffice';
@@ -28,6 +31,7 @@ export function OfficeScreen({ office, texts, language, go, from }: ScreenProps)
         <button type="button" className="button" onClick={() => { go({ name: 'hire', workerId: null }); }}>{t.hire}</button>
         {team.length > 0 && <button type="button" className="main-button" onClick={() => { go({ name: 'give', workerId: null, projectId: null }); }}>{t.give}</button>}
       </Heading>
+      <MoneyNote {...{ office, texts, language, go }} />
       <ProblemLine problem={problem} texts={texts} />
       {team.length === 0 && (
         <section className="card empty">
@@ -82,6 +86,7 @@ function TaskCard({ task, office, texts, language, go, stop }: ScreenProps & { t
   const place = whoAndWhere(task, office);
   if (!place) return null;
   const line = taskLine(task, office, texts);
+  const spent = sum(task.spent);
   return (
     <article className="task-card">
       <p className="who"><Avatar worker={place.worker} workers={office.workers} /><b>{place.worker.name}</b>
@@ -89,12 +94,13 @@ function TaskCard({ task, office, texts, language, go, stop }: ScreenProps & { t
       <h3><button type="button" onClick={() => { go({ name: 'task', taskId: task.id }); }}>{task.title}</button></h3>
       {(task.state === 'stopped' || task.state === 'error' || task.state === 'starting') && <StateMark state={task.state} texts={texts} />}
       {line && <p className="task-line">{line}</p>}
-      <p className="hint">{place.project.name}<br />{timeOf(task.endedAt ?? task.startedAt ?? task.createdAt, language)}</p>
+      {isActive(task) && limitState(task.portion, office.spendingLimits.taskTokens) === 'near' && <p className="warning-note">{texts.spending.taskNear}</p>}
+      <p className="hint">{place.project.name}<br />{timeOf(task.endedAt ?? task.startedAt ?? task.createdAt, language)}{tokensOf(spent) > 0 && `, ${spentWords(spent, texts, language)}`}</p>
     </article>
   );
 }
 
-function Team({ office, texts, go }: ScreenProps) {
+function Team({ office, texts, language, go }: ScreenProps) {
   const t = texts.office;
   const { workers, tasks } = office;
   const { problem, run } = useAction();
@@ -109,12 +115,14 @@ function Team({ office, texts, go }: ScreenProps) {
         {team.map((worker) => {
           const open = jobs(worker);
           const active = open.filter(isActive);
+          const today = spentToday(office, ({ workerId }) => workerId === worker.id);
           return (
           <li key={worker.id} aria-label={worker.name}>
             <Avatar worker={worker} workers={workers} large />
             <h3>{worker.name}</h3>
             <p className="hint">{texts.roles[worker.role].name}<br />{texts.modes[worker.mode].name}</p>
             <p><b>{open.length > 0 ? fill(texts.give.jobs, { count: String(open.length) }) : texts.give.noJobs}</b></p>
+            <p className="hint">{tokensOf(today) > 0 ? fill(texts.spending.todayBy, { money: spentWords(today, texts, language) }) : texts.spending.notToday}</p>
             {active.map((task) => (
               <p key={task.id} className="now">
                 <button type="button" className="link" onClick={() => { go({ name: 'task', taskId: task.id }); }}>{task.title}</button>

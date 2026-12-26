@@ -4,6 +4,7 @@ import { channels, type AppInfo } from '../shared/api';
 import { isPageName, services, type ConnectionResult, type ConnectionView, type NewConnection, type PageName, type Service } from '../shared/connections';
 import { decisions, isLimit, modes, roles, type Decision, type FileChange, type Mode, type OfficeResult, type OfficeView, type Role, type TaskDetails, type UndoResult, type WorkerDraft } from '../shared/office';
 import { isTheme, newsKinds, readNotifications, type Notifications, type Theme } from '../shared/settings';
+import { isDayMoney, isTaskTokens, type SpendingLimits } from '../shared/spending';
 import { isLanguage, type Language } from '../shared/texts';
 
 export interface IpcHandlers {
@@ -30,6 +31,7 @@ export interface IpcHandlers {
   getChanges(taskId: string): FileChange[];
   undoEdits(taskId: string, path: string | null): UndoResult;
   setLimit(limit: number): void;
+  setSpendingLimits(limits: SpendingLimits): void;
   setTheme(theme: Theme): void;
   setNotifications(notifications: Notifications): void;
 }
@@ -96,6 +98,11 @@ export function registerIpc(handlers: IpcHandlers): void {
   handle(channels.setLimit, (limit) => {
     if (!isLimit(limit)) throw new Error('Wrong limit');
     handlers.setLimit(limit);
+  });
+  handle(channels.setSpendingLimits, (request) => {
+    const { dayMoney, taskTokens } = fields(request);
+    if (!(dayMoney === null || isDayMoney(dayMoney)) || !(taskTokens === null || isTaskTokens(taskTokens))) throw new Error('Wrong limit');
+    handlers.setSpendingLimits({ dayMoney, taskTokens });
   });
   handle(channels.setTheme, (theme) => {
     if (!isTheme(theme)) throw new Error('Unknown theme');

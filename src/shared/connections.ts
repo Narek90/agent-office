@@ -72,6 +72,7 @@ export const MIN_CONTEXT = 64_000;
 export const pages = {
   'anthropic-key': 'https://platform.claude.com/settings/keys',
   'anthropic-money': 'https://platform.claude.com/settings/billing',
+  'anthropic-limits': 'https://platform.claude.com/spending/spend-limits',
   'openrouter-key': 'https://openrouter.ai/settings/keys',
   'openrouter-money': 'https://openrouter.ai/settings/credits',
   'ollama-download': 'https://ollama.com/download',

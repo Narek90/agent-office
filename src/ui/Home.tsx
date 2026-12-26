@@ -8,6 +8,7 @@ import { HireForm } from './HireForm';
 import { HistoryScreen } from './HistoryScreen';
 import { Icon } from './Icon';
 import { LogoMark } from './Logo';
+import { TodayCard } from './Money';
 import { OfficeScreen } from './OfficeScreen';
 import { sections, type Page, type ScreenProps, type Section } from './parts';
 import { ProjectsScreen } from './ProjectsScreen';
@@ -59,6 +60,7 @@ export function Home({ connections, onConnections, office, texts, look, onLook, 
             </button>
           ))}
         </nav>
+        <TodayCard {...props} />
         <p className="version">{texts.home.version} {version}</p>
       </aside>
       <main className="content" key={JSON.stringify(page)}>

@@ -47,6 +47,38 @@ h1 { font: 600 34px/42px var(--font-title); letter-spacing: -0.04em; }
 .language:has(:checked) { border-color: #fff; background: #fff; color: var(--brand); }
 .language:has(:focus-visible) { outline: 3px solid var(--lemon); outline-offset: 2px; }
 .language input { width: 18px; height: 18px; margin: 0; accent-color: #0b7350; outline: none; }
+/* Money of the day */
+.side { overflow-y: auto; }
+.today { display: grid; gap: 4px; padding: 18px; border-radius: 24px; background: #115c42; color: var(--mint-text); font-size: 14px; line-height: 20px; }
+.today-sum { color: #fff; font: 600 28px/34px var(--font-title); letter-spacing: -0.04em; overflow-wrap: anywhere; }
+.today .link { color: #fff; }
+.today .link:focus-visible { outline-color: var(--lemon); }
+.today-more { display: grid; gap: 8px; margin-top: 4px; }
+.bar { position: relative; height: 10px; margin: 6px 0; border-radius: 5px; background: var(--soft); }
+.bar span { display: block; height: 100%; border-radius: 5px; background: var(--main); }
+.bar i { position: absolute; top: -4px; width: 2px; height: 18px; background: #fff; }
+.today .bar { background: var(--side); }
+.today .bar span { background: var(--mint); }
+.bar.bar-near span, .today .bar-near span { background: var(--lemon); }
+.bar.bar-reached span { background: var(--danger); }
+.today .bar-reached span { background: #ff8a7a; }
+.today-near .today-sum { color: var(--lemon); }
+.today-reached .today-sum { color: #ffb4a8; }
+.warning-note { padding: 14px 18px; border-radius: var(--radius-note); background: var(--lemon); color: var(--lemon-text); }
+.warning-note .link { color: inherit; }
+.task-money { display: grid; gap: 8px; }
+.money { font: 600 26px/34px var(--font-title); letter-spacing: -0.04em; }
+.numbers { display: grid; gap: 6px; margin: 0; }
+.numbers div { display: flex; justify-content: space-between; gap: 16px; }
+.numbers dt { color: var(--text-muted); }
+.numbers dd { margin: 0; white-space: nowrap; }
+.limits { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 24px; }
+.limits .field { align-content: start; }
+.with-unit { display: flex; align-items: center; gap: 10px; }
+.with-unit.with-unit input { flex: 1; max-width: 150px; font-weight: 600; text-align: right; }
+.wrong { font-size: 14px; line-height: 20px; color: var(--danger); }
+.service-limit { display: grid; gap: 6px; padding: 16px 18px; border-radius: var(--radius-note); background: var(--page); }
+
 .version { margin-top: auto; padding-left: 2px; font-size: 14px; line-height: 20px; color: var(--mint-text); }
 
 .content { display: grid; align-content: start; gap: 28px; width: 100%; max-width: 1180px; padding: 40px 48px; animation: appear 0.5s var(--ease-out) backwards; --from: translateY(12px); }
@@ -204,6 +236,10 @@ h1 { font: 600 34px/42px var(--font-title); letter-spacing: -0.04em; }
 .history th:first-child { width: 46%; }
 .history td { padding: 10px 12px 10px 0; vertical-align: middle; overflow-wrap: anywhere; }
 .history .state { white-space: nowrap; }
+.history .number { padding-right: 0; text-align: right; }
+.history td.number { font-weight: 600; }
+.spending tbody th { padding: 8px 12px 8px 0; color: var(--text); font: inherit; }
+.spending th:first-child { width: auto; }
 .history small { display: block; font-size: 14px; line-height: 20px; color: var(--text-muted); }
 .history .link { color: inherit; text-decoration: none; }
 .history .link:hover { text-decoration: underline; }
@@ -254,6 +290,9 @@ h1 { font: 600 34px/42px var(--font-title); letter-spacing: -0.04em; }
   .brand { flex-direction: column; padding: 0; text-align: center; }
   .brand-name { font-size: 14px; }
   .nav button { flex-direction: column; gap: 4px; padding: 8px 2px; font-size: 14px; line-height: 18px; }
+  .today { padding: 12px 6px; border-radius: 18px; text-align: center; }
+  .today-sum { font-size: 17px; line-height: 24px; }
+  .today-more { display: none; }
   .nav .badge { position: absolute; top: 4px; right: 8px; }
   .version { font-size: 13px; text-align: center; }
   .part { grid-template-columns: minmax(0, 1fr); }

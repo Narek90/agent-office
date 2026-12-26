@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path';
 import type { EngineEvent, EngineMessage } from '../../src/engines/engine';
 import { OpenCodeEngine, type OpenCodeOptions } from '../../src/engines/opencode';
 import { ModelProxy } from '../../src/proxy/model-proxy';
+import type { MeasuredUsage } from '../../src/proxy/usage-meter';
 import { FakeModel } from '../fake-models/fake-model';
 
 export const program = resolve('engine/opencode.exe');
@@ -20,6 +21,8 @@ export class TestOffice {
   private constructor(
     readonly root: string, readonly project: string, readonly data: string,
     readonly model: FakeModel, readonly proxy: ModelProxy, readonly engine: OpenCodeEngine,
+    /** What the proxy has seen: whose requests, and how much they used. */
+    readonly sessions: (string | null)[], readonly usage: MeasuredUsage[],
   ) {
     engine.onEvent((event) => this.events.push(event));
   }
@@ -32,14 +35,16 @@ export class TestOffice {
     mkdirSync(project);
     const model = new FakeModel(format);
     await model.start();
-    const proxy = new ModelProxy({ connections: [{ id: 'test', format, baseUrl: model.baseUrl }], readKey: () => realKey });
+    const sessions: (string | null)[] = [];
+    const usage: MeasuredUsage[] = [];
+    const proxy = new ModelProxy({ connections: [{ id: 'test', format, baseUrl: model.baseUrl }], readKey: () => realKey, admit: ({ sessionId }) => { sessions.push(sessionId); return { count: (used) => { usage.push(used); } }; } });
     await proxy.start();
     const engine = new OpenCodeEngine({
       program, dataFolder: data, proxyPassword: proxy.password,
       connections: [{ id: 'test', format, proxyUrl: proxy.urlFor('test'), models: [{ id: 'fake', contextTokens: 100_000, outputTokens: 8_000 }] }],
       ...options,
     });
-    return new TestOffice(root, project, data, model, proxy, engine);
+    return new TestOffice(root, project, data, model, proxy, engine, sessions, usage);
   }
 
   message(text: string): EngineMessage {

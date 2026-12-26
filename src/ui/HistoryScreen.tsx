@@ -1,5 +1,7 @@
 import { Fragment, useState } from 'react';
-import { begunAt, byDay, everything, findTasks, historyStates, periods, type HistoryFilter, type Period } from '../shared/history';
+import { begunAt, byDay, everything, findSpending, findTasks, historyStates, periods, spendingViews, type HistoryFilter, type Period, type SpendingView } from '../shared/history';
+import { spentWords, whole } from '../shared/money';
+import { sum, tokensOf } from '../shared/spending';
 import { fill, type Language, type Texts } from '../shared/texts';
 import { Avatar, Heading, StateMark, taskLine, whoAndWhere, type ScreenProps } from './parts';
 
@@ -49,6 +51,7 @@ export function HistoryScreen({ office, texts, language, go, filter, onFilter }:
             <p role="status">{fill(t.found, { count: String(found.length) })}</p>
             {filtered && <button type="button" className="link" onClick={() => { change(everything); }}>{t.reset}</button>}
           </div>
+          <SpendingReport {...{ office, texts, language, filter, now }} />
         </>
       )}
       {found.length === 0 ? (
@@ -63,12 +66,12 @@ export function HistoryScreen({ office, texts, language, go, filter, onFilter }:
         <section className="card">
           <table className="history">
             <thead>
-              <tr><th scope="col">{t.task}</th><th scope="col" className="wide">{t.worker}</th><th scope="col" className="wide">{t.project}</th><th scope="col">{t.begun}</th><th scope="col">{t.state}</th></tr>
+              <tr><th scope="col">{t.task}</th><th scope="col" className="wide">{t.worker}</th><th scope="col" className="wide">{t.project}</th><th scope="col">{t.begun}</th><th scope="col">{t.state}</th><th scope="col" className="number">{texts.spending.title}</th></tr>
             </thead>
             <tbody>
               {byDay(found.slice(0, most)).map(({ day, tasks }) => (
                 <Fragment key={day}>
-                  <tr className="day"><th scope="rowgroup" colSpan={5}>{dayWords(new Date(day), now, texts, language)}</th></tr>
+                  <tr className="day"><th scope="rowgroup" colSpan={6}>{dayWords(new Date(day), now, texts, language)}</th></tr>
                   {tasks.map((task) => {
                     const place = whoAndWhere(task, office);
                     return place && (
@@ -87,6 +90,7 @@ export function HistoryScreen({ office, texts, language, go, filter, onFilter }:
                         <td className="wide">{place.project.name}</td>
                         <td>{new Intl.DateTimeFormat(language, { timeStyle: 'short' }).format(new Date(begunAt(task)))}</td>
                         <td><StateMark state={task.state} texts={texts} /></td>
+                        <td className="number">{spentWords(sum(task.spent), texts, language)}</td>
                       </tr>
                     );
                   })}
@@ -99,6 +103,36 @@ export function HistoryScreen({ office, texts, language, go, filter, onFilter }:
       )}
       {queued > 0 && <p>{fill(t.queued, { count: String(queued) })} <button type="button" className="link" onClick={() => { go({ name: 'office' }); }}>{t.seeQueue}</button></p>}
     </>
+  );
+}
+
+/** The money for the same filters as the list, split as the person likes. */
+function SpendingReport({ office, texts, language, filter, now }: Pick<HistoryProps, 'office' | 'texts' | 'language' | 'filter'> & { now: Date }) {
+  const t = texts.spending;
+  const [by, setBy] = useState<SpendingView>('day');
+  const rows = findSpending(office.tasks, filter, now, by);
+  const all = sum(rows.map(({ spent }) => spent));
+  const nameOf = (key: string): string => {
+    if (by === 'day') return dayWords(new Date(`${key}T12:00`), now, texts, language);
+    return (by === 'worker' ? office.workers : office.projects).find(({ id }) => id === key)?.name ?? '';
+  };
+  return (
+    <details className="card">
+      <summary>{fill(t.period, { money: spentWords(all, texts, language) })}</summary>
+      <div className="chips" role="group" aria-label={t.byLabel}>
+        {spendingViews.map((view) => <button key={view} type="button" aria-pressed={view === by} onClick={() => { setBy(view); }}>{t.by[view]}</button>)}
+      </div>
+      {rows.length === 0 ? <p>{t.noneYet}</p> : (
+        <table className="history spending">
+          <thead><tr><th scope="col">{t.by[by]}</th><th scope="col" className="number">{t.tokensTitle}</th><th scope="col" className="number">{t.moneyTitle}</th></tr></thead>
+          <tbody>
+            {rows.map(({ key, spent }) => (
+              <tr key={key}><th scope="row">{nameOf(key)}</th><td className="number">{whole(tokensOf(spent), language)}</td><td className="number">{spentWords(spent, texts, language)}</td></tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </details>
   );
 }
 
