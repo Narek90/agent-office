@@ -158,7 +158,8 @@ test('from the first start to firing: three steps, a task in two folders, questi
   await expect.poll(() => readFileSync(join(site, 'привет.txt'), 'utf8')).toBe('новый текст');
   expect(existsSync(join(blog, 'привет.txt'))).toBe(false);
 
-  await ended.filter({ hasText: 'Сайт пекарни' }).getByRole('button').click();
+  // By its name: until the task has ended, there is also a button that stops it.
+  await ended.filter({ hasText: 'Сайт пекарни' }).getByRole('button', { name: 'Обнови приветствие', exact: true }).click();
   await expect(page.getByText('Готово! <b>Проверьте</b> файл.')).toBeVisible();
   await expect(page.getByText('Вы разрешили: правка, привет.txt')).toBeVisible();
   await page.getByLabel('Продолжить разговор').fill('Короче');
